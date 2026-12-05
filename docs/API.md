@@ -1,0 +1,52 @@
+# API 계약 초안
+
+모든 경로는 **설계만 존재**한다. 현재 앱에 Route Handler는 없다. `/api/v1`을 기준으로 고정하고 구현 시 실제 요청/응답 테스트를 추가한다.
+
+| 메서드·경로 | 인증/권한 | 동작 |
+|---|---|---|
+| GET /projects | 공개 또는 사용자 JWT | 공개 + 본인 프로젝트, 최대 50개 커서 조회 |
+| POST /projects | 사용자 JWT | 본인 소유 프로젝트 생성, 201 |
+| GET /projects/:id | 공개 또는 소유자 | 미허용 대상은 404 |
+| PATCH /projects/:id | 소유자 | 이름/소개/장르/상태/공개 여부만 수정 |
+| POST /projects/:id/connections | 소유자 | 토큰 한 번 표시, Cache-Control: no-store |
+| DELETE /projects/:id/connections/:id | 소유자 | 실제 삭제 대신 revoked_at 설정, 204 |
+| POST /projects/:id/connections/:id/rotate | 소유자 | 기존 폐기+새 연결/토큰 발급 원자적 처리 |
+| POST /events/batch | Unity Bearer 토큰 | 검증 후 일괄 추가, 중복은 성공 결과로 반환 |
+| GET /projects/:id/events | 소유자 JWT | 원본 조회; 최신순 (received_at,id) 커서 |
+| POST /projects/:id/devlogs | 소유자 JWT | 수동 초안 생성; author_kind는 서버 결정 |
+| POST /devlogs/:id/publish | 소유자 JWT | 검토된 공개 텍스트 발행 |
+| POST /demo/sessions | 별도 시연 인증/남용 방지 | 만료되는 시연 세션 |
+| POST /demo/events/batch | 시연 토큰 | 공통 검증, 별도 저장, 항상 simulation 출처 |
+
+## 수집 본문
+
+```json
+{
+  "schema_version": 1,
+  "events": [{
+    "event_id": "a22355f6-b8b2-4b36-969e-a6c27e8ad105",
+    "kind": "script.changed",
+    "occurred_at": "2026-12-05T03:00:00Z",
+    "asset_ref": "58feaa17-7a5e-4cfb-9bb3-82ff0522a4af"
+  }]
+}
+```
+
+project_id, connection_id, source, received_at은 본문에서 받지 않는다. 토큰과 DB에서 결정한다. asset_ref는 선택이며 코드/경로/자유 형식 metadata는 받지 않는다. 알 수 없는 필드는 거절한다.
+
+응답 200: `{ "accepted": ["UUID"], "duplicates": ["UUID"] }`. 형식 오류가 하나라도 있으면 배치 전체 400, DB 실패면 전부 롤백. 같은 ID의 내용이 다르면 409로 충돌을 알리고 기존 원본을 덮어쓰지 않는다. 순서가 바뀌어도 원본 발생 시각과 수신 시각을 보존한다.
+
+## 제한 제안값 (부하 검증 후 조정)
+
+- JSON UTF-8만, 압축 요청 미지원, 스트림 읽기 자체를 64 KiB에서 중단. Content-Length만 믿지 않는다.
+- 배치 1–50개, UUID·enum·UTC 시각 검증. 미래 5분 초과/과거 7일 초과는 거절하며 시계 오류를 사용자에게 알린다.
+- 연결별 분당 60요청/1,000이벤트. DB 트랜잭션의 원자적 카운터로 다중 Vercel 인스턴스에도 적용한다.
+- 인증 전 별도 IP/전체 한도와 플랫폼 요청 보호를 적용한다. 신뢰할 수 있는 프록시의 IP만 사용한다.
+- demo 세션 1시간/200이벤트, 분당 10요청, 세션 발급에도 IP 한도. 운영 DB와 별도 테이블·자격증명 경로 사용.
+- 401 무효/만료/폐기 토큰, 403 권한 부족, 413 본문 초과, 415 형식 오류, 429+Retry-After 한도, 503 일시 실패. 오류는 `{error:{code,message,request_id}}`로 비밀 없이 반환한다.
+
+## 토큰과 세션
+
+토큰은 암호학적 난수 32바이트 이상, 서버에는 SHA-256 해시만 저장, 기본 만료 90일 제안. 토큰 발급 직후 한 번만 보여준다. 폐기·한도·쓰기 작업은 잠금/트랜잭션으로 경합을 제어하여 폐기 완료 후 새 수집이 통과하지 않게 한다. 회전 후 이전 연결에 남은 큐를 새 연결로 조용히 바꾸지 않는다.
+
+웹은 Supabase SSR 세션 검증을 사용한다. 쿠키 기반 변경 요청은 Origin/CSRF를 검증하고 사용자 JWT로 소유권을 확인한다. Unity 수집 API는 웹 쿠키를 인증 수단으로 쓰지 않는다. 로그에는 토큰, 요청 본문, 개인 경로를 남기지 않는다. 공개 일지는 HTML을 그대로 렌더링하지 않고 허용된 텍스트/안전한 Markdown만 처리한다.

@@ -60,10 +60,13 @@ SQL 테스트 `supabase/tests/security.sql`은 트랜잭션 안에서 합성 A/B
 | feedback_event_links | feedback/event 복합 관계로 같은 project 보장, 소유자 전용; 소비자에게 원본 노출 금지 |
 | test_builds | project FK, 승인된 외부 HTTPS 링크/버전/안내, 소유자 관리·승인된 공개본만 조회 |
 | demo.sessions/events | 서버만 접근, 짧은 수명·별도 인증·행 수 제한·자동 정리 |
-| private.ingestion_limits | 연결/시간창 UNIQUE, 원자적 카운터, 서버만 접근 |
 | donations | 결제 도입 전 생성하지 않음 |
 
 대표 이미지는 Storage bucket 정책·파일 크기/형식 검증 구현 시 컬럼을 추가한다. 공개 범위 4종 중 승인/비공개를 먼저 구현하며 즉시/지연 공개는 검증된 안전한 요약만 대상으로 한다.
+
+## Unity 이벤트 수집 (`202612050004`, Supabase 미적용)
+
+서버 역할 전용 `ingest_unity_batch`가 해시로 Unity 연결을 찾아 해당 행을 잠근 뒤 만료와 폐기를 확인한다. 토큰 폐기·재발급 작업도 이 연결 행을 잠근다. `private.ingestion_limits`는 연결별 현재 1분 창의 요청·이벤트 수를 한 행으로 유지한다. 기존 `(connection_id,event_id)` 유일 제약을 사용하며 같은 ID의 내용이 충돌하면 배치 쓰기를 롤백한다. Supabase 적용 전까지 로컬 SQL 실행 결과는 [TEST_REPORT.md](TEST_REPORT.md)를 따른다.
 
 ## 적용 절차
 

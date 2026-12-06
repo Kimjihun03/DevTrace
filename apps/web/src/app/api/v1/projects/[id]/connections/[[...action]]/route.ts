@@ -1,7 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { createClient as createSupabaseClient } from '@supabase/supabase-js';
-import { createClient, requireUser } from '@/lib/supabase/server';
-import { supabaseConfig } from '@/lib/supabase/config';
+import { createClient, createServiceClient, requireUser } from '@/lib/supabase/server';
 import { HttpError, readJson, requestOrigin, uuid } from '@/lib/validation';
 import { failure, json } from '@/lib/http';
 
@@ -45,13 +43,7 @@ async function handle(request: Request, { params }: Context) {
     if (owned.error) throw new HttpError(503, 'DATABASE', '프로젝트 소유권을 확인하지 못했습니다.');
     if (!owned.data) throw new HttpError(404, 'NOT_FOUND', '프로젝트를 찾을 수 없습니다.');
 
-    const config = supabaseConfig();
-    const key = process.env.SUPABASE_SECRET_KEY?.trim();
-    if (!config || !key?.startsWith('sb_secret_')) throw new HttpError(503, 'CONFIG', '연동 관리 서버 설정이 필요합니다.');
-    const admin = createSupabaseClient(config.url, key, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', signal: AbortSignal.timeout(10000) }) },
-    });
+    const admin = createServiceClient();
     const token = requestId ? `dt_unity_${randomBytes(32).toString('base64url')}` : null;
     const { data, error } = await admin.rpc('manage_unity_connections', {
       p_actor_id: user.id, p_project_id: id, p_operation: operation, p_connection_id: connection ?? null,

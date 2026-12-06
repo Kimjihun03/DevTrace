@@ -24,7 +24,7 @@
 
 ## 2. 수집 API·토큰
 
-연동 토큰 관리 완료. 소유자용 발급·목록·폐기·재발급을 구현했고, 사용자가 테스트 Supabase에 `202612050003_unity_connections.sql`을 적용한 뒤 권한·토큰 수명 주기 SQL과 웹 기능의 정상 동작을 확인했다. 결과 및 확인 범위는 TEST_REPORT.md를 따른다. 다음 작업은 아래 이벤트 수집 API다.
+연동 토큰 관리 완료. 소유자용 발급·목록·폐기·재발급을 구현했고, 사용자가 테스트 Supabase에 `202612050003_unity_connections.sql`을 적용한 뒤 권한·토큰 수명 주기 SQL과 웹 기능의 정상 동작을 확인했다. 결과 및 확인 범위는 TEST_REPORT.md를 따른다. 이벤트 수집 API와 `202612050004_unity_ingestion.sql`을 작성했다. 004 적용 및 권한 SQL 통과, 실제 HTTP 요청의 저장·중복 제거·폐기 경합·위조 차단·만료 거부, 테스트 데이터 정리를 확인해 수집 API 단계를 종료했다. 다음 단계는 Unity Editor의 이벤트 수집·재전송과 소유자 웹 표시 검증이다.
 
 파일: src/app/api/v1/events/batch/route.ts, projects/[id]/connections/route.ts, src/lib/events/, 추가 migration의 private.ingestion_limits 및 제한 RPC.
 

@@ -28,6 +28,10 @@ export async function readJson(request: Request): Promise<Record<string, unknown
   if (request.headers.get('origin') !== requestOrigin(request)) {
     throw new HttpError(403, 'ORIGIN', '같은 사이트에서 다시 요청해 주세요.');
   }
+  return readJsonBody(request, 32768);
+}
+
+export async function readJsonBody(request: Request, maxBytes: number): Promise<Record<string, unknown>> {
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json' || request.headers.has('content-encoding')) {
     throw new HttpError(415, 'CONTENT_TYPE', 'JSON 요청만 지원합니다.');
   }
@@ -40,7 +44,7 @@ export async function readJson(request: Request): Promise<Record<string, unknown
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 32768) {
+      if (size > maxBytes) {
         await reader.cancel();
         throw new HttpError(413, 'TOO_LARGE', '입력이 너무 큽니다.');
       }

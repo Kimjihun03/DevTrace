@@ -9,6 +9,7 @@ const accounts = new Map([
 const sessions = new Map();
 const projects = new Map();
 const connections = new Map();
+const events = new Map();
 let failNext = false;
 let rejectAuth = false;
 let expireNextLogin = false;
@@ -44,7 +45,7 @@ createServer(async (request, response) => {
 
     if (url.pathname === "/health") return send(200, { simulation: true });
     if (url.pathname === "/__test/reset") {
-      sessions.clear(); projects.clear(); connections.clear(); failNext = false; rejectAuth = false; expireNextLogin = false; signupChallenge = undefined;
+      sessions.clear(); projects.clear(); connections.clear(); events.clear(); failNext = false; rejectAuth = false; expireNextLogin = false; signupChallenge = undefined;
       return send(200, { simulation: true });
     }
     if (url.pathname === "/__test/fail-next") { failNext = true; return send(200, {}); }
@@ -52,6 +53,12 @@ createServer(async (request, response) => {
     // Keep the JWT valid for the REST simulation while Auth refuses the session.
     if (url.pathname === "/__test/reject-auth") { rejectAuth = true; return send(200, {}); }
     if (url.pathname === "/__test/expire-next-login") { expireNextLogin = true; return send(200, {}); }
+    if (url.pathname === '/__test/expire-connection' && request.method === 'POST') {
+      const row = connections.get(body.id);
+      if (!row) return send(404, {});
+      row.metadata.expires_at = new Date(0).toISOString();
+      return send(200, {});
+    }
     if (url.pathname === "/auth/v1/token") {
       if (url.searchParams.get("grant_type") === "pkce") {
         const challenge = typeof body.code_verifier === "string" && createHash("sha256").update(body.code_verifier).digest("base64url");
@@ -115,8 +122,27 @@ createServer(async (request, response) => {
       if (previous?.metadata.revoked_at || connections.has(p_request_id)) return send(409, { code: 'PT409' });
       if (previous) previous.metadata.revoked_at = now.toISOString();
       const metadata = { id: p_request_id, tool: 'unity', created_at: now.toISOString(), expires_at: new Date(+now + 90 * 86400000).toISOString(), revoked_at: null };
-      connections.set(p_request_id, { projectId: p_project_id, metadata });
+      connections.set(p_request_id, { projectId: p_project_id, metadata, hash: p_token_hash });
       return send(200, metadata);
+    }
+    if (url.pathname === '/rest/v1/rpc/ingest_unity_batch') {
+      if (request.headers.apikey !== 'sb_secret_' + 'simulation') return send(403, { code: '42501' });
+      const connection = [...connections.values()].find(row => row.hash === body.p_token_hash);
+      if (!connection || connection.metadata.revoked_at || Date.parse(connection.metadata.expires_at) <= Date.now()) return send(401, { code: 'PT401' });
+      const prior = events.get(connection.metadata.id) ?? new Map();
+      const next = new Map(prior);
+      const accepted = new Set(), duplicates = new Set();
+      for (const event of body.p_events) {
+        if (next.has(event.event_id)) {
+          if (next.get(event.event_id) !== JSON.stringify(event)) return send(200, { conflict: true });
+          if (!accepted.has(event.event_id)) duplicates.add(event.event_id);
+        } else {
+          next.set(event.event_id, JSON.stringify(event));
+          accepted.add(event.event_id);
+        }
+      }
+      events.set(connection.metadata.id, next);
+      return send(200, { accepted: [...accepted], duplicates: [...duplicates] });
     }
     if (url.pathname === "/rest/v1/projects" && request.method === "GET") {
       let rows = [...projects.values()].filter(item => item.visibility === "public" || item.owner_id === current?.id);

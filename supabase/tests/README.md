@@ -1,5 +1,9 @@
 # DB 권한 테스트 (작성 완료, 실제 DB 실행 미검증)
 
+## Unity 이벤트 수집 API
+
+승인된 테스트 DB에 `202612050004_unity_ingestion.sql` 적용 후 `unity_ingestion.sql` 전체를 `postgres`로 실행한다. 결과 `PASS: Unity batch permissions, deduplication, rollback, and limits; rolling back fixtures`와 마지막 `ROLLBACK`을 확인한다. 합성 행은 다른 테스트 계정/데이터를 편집하지 않는다. 두 세션에서 동시 요청 및 폐기 경합은 별도 실환경 검증으로 남는다.
+
 ## Unity 연동 토큰 관리
 
 테스트 프로젝트 SQL Editor에서 `202612050003_unity_connections.sql` 전체를 적용한 후, 별도 쿼리에서 `unity_connections.sql`을 `postgres` 역할로 `BEGIN`부터 `ROLLBACK`까지 한 번에 실행한다. 오류 없이 `PASS: Unity connection permissions and lifecycle; rolling back fixtures`가 표시되어야 한다. 합성 사용자는 고정 UUID가 충돌하면 생성에 실패하고, 검증 데이터는 트랜잭션에서 롤백된다. 브라우저 E2E의 Supabase 응답은 시뮬레이션이므로 이 SQL 결과를 대신하지 않는다.

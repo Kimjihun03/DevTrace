@@ -12,7 +12,7 @@
 | POST /projects/:id/connections | 소유자 | `request_id` UUID로 발급, `201`, 토큰 한 번 표시, `no-store` |
 | DELETE /projects/:id/connections/:id | 소유자 | 실제 삭제 대신 revoked_at 설정, 204 |
 | POST /projects/:id/connections/:id/rotate | 소유자 | `request_id` UUID, 기존 폐기와 새 발급을 원자적으로 수행, `201` |
-| POST /events/batch | Unity Bearer 토큰 | 검증 후 일괄 추가, 중복은 성공 결과로 반환 |
+| POST /events/batch | Unity Bearer 토큰 | 구현됨. 1–50개 일괄 추가, 중복은 200 응답으로 반환. 테스트 DB 적용 대기 |
 | GET /projects/:id/events | 소유자 JWT | 원본 조회; 최신순 (received_at,id) 커서 |
 | POST /projects/:id/devlogs | 소유자 JWT | 수동 초안 생성; author_kind는 서버 결정 |
 | POST /devlogs/:id/publish | 소유자 JWT | 검토된 공개 텍스트 발행 |
@@ -35,13 +35,15 @@
 
 project_id, connection_id, source, received_at은 본문에서 받지 않는다. 토큰과 DB에서 결정한다. asset_ref는 선택이며 코드/경로/자유 형식 metadata는 받지 않는다. 알 수 없는 필드는 거절한다.
 
-응답 200: `{ "accepted": ["UUID"], "duplicates": ["UUID"] }`. 형식 오류가 하나라도 있으면 배치 전체 400, DB 실패면 전부 롤백. 같은 ID의 내용이 다르면 409로 충돌을 알리고 기존 원본을 덮어쓰지 않는다. 순서가 바뀌어도 원본 발생 시각과 수신 시각을 보존한다.
+`parseEventBatch`는 토큰 인증과 분리된 공통 입력 검증이다. 후속 데모에서 같은 입력 계약을 쓰는 이벤트는 이 검증을 재사용할 수 있다. 실제 Unity 수집은 Unity 토큰으로만 인증하고 서비스 DB 함수가 `system_auto`를 지정한다. DB 함수도 허용된 이벤트 필드만 받는다.
+
+응답 200: `{ "accepted": ["UUID"], "duplicates": ["UUID"] }`. 형식 오류가 하나라도 있으면 배치 전체 400, DB 실패면 전부 롤백한다. 같은 연결에서 이미 저장된 ID의 내용이 같으면 `duplicates`에 한 번만 반환한다. 같은 배치 안에 새 ID가 동일한 내용으로 반복되면 `accepted`에 한 번만 반환한다. 내용이 다르면 배치 전체 409로 거절하며 기존 원본은 그대로 둔다. `occurred_at`은 UTC `Z` 표기이며 `received_at`은 DB에서 결정한다.
 
 ## 제한 제안값 (부하 검증 후 조정)
 
 - JSON UTF-8만, 압축 요청 미지원, 스트림 읽기 자체를 64 KiB에서 중단. Content-Length만 믿지 않는다.
 - 배치 1–50개, UUID·enum·UTC 시각 검증. 미래 5분 초과/과거 7일 초과는 거절하며 시계 오류를 사용자에게 알린다.
-- 연결별 분당 60요청/1,000이벤트. DB 트랜잭션의 원자적 카운터로 다중 Vercel 인스턴스에도 적용한다.
+- 연결별 고정 1분 창에서 60요청/1,000이벤트. DB가 연결 행을 잠그고 원자적으로 계산한다. 중복과 충돌 배치도 한도에 반영한다.
 - 인증 전 별도 IP/전체 한도와 플랫폼 요청 보호를 적용한다. 신뢰할 수 있는 프록시의 IP만 사용한다.
 - demo 세션 1시간/200이벤트, 분당 10요청, 세션 발급에도 IP 한도. 운영 DB와 별도 테이블·자격증명 경로 사용.
 - 401 무효/만료/폐기 토큰, 403 권한 부족, 413 본문 초과, 415 형식 오류, 429+Retry-After 한도, 503 일시 실패. 오류는 `{error:{code,message,request_id}}`로 비밀 없이 반환한다.

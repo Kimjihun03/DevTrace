@@ -43,3 +43,7 @@ Chromium 설치의 mkdir EPERM과 테스트의 spawn EPERM은 각각 명령별 �
 ## 실제 수집 API 검증 종료
 
 실제 Supabase에서 만료 토큰과 폐기 경합을 포함한 HTTP 검증을 완료했다. 정리 SQL 실행 후 테스트 데이터와 계정 부재를 읽기 전용으로 확인하고 진행 계획과 테스트 기록을 갱신했다.
+
+## Unity Editor 패키지 첫 구현
+
+Editor 전용 로컬 UPM, Windows 자격 증명 관리자, 내용 기반 스크립트 감지, UUID 보존 큐, 배치 HTTP, 로컬 에셋·빌드 관측을 추가했다. 중지 이벤트는 로컬 기록으로 정의했다. 실제 Editor 연동 검증은 라이선스 활성화 대기이며 웹 API와 DB는 변경하지 않았다.

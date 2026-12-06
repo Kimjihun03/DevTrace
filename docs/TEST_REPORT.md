@@ -167,3 +167,9 @@
 ### 실제 테스트 데이터 정리 완료
 
 사용자가 02-cleanup.sql을 실행한 후 실제 Data API에서 해당 프로필·프로젝트·연결 두 건·프로젝트 이벤트를 조회했고 모두 0행이었다. Auth Admin에서도 테스트 사용자 조회가 404 user_not_found였다. 비공개 토큰 해시와 한도 기록의 정리는 부모 연결의 부재 및 외래 키 제약으로 확인했다. 개발 이벤트 수집 API 단계를 종료했다.
+
+## Unity Editor 패키지 첫 구현 및 검증 경계
+
+Unity 6000.6.7f1의 설치된 어셈블리와 Roslyn으로 Editor 소스 컴파일을 확인했다. 별도 프로세스에서 LocalChecks로 Windows 자격 증명 쓰기·읽기·삭제, 타임스탬프 변경에 동일한 내용 해시 유지, 내용 수정 시 해시 변경을 확인했다. 임시 프로젝트에서 로컬 UPM 의존성을 지정하고 Editor 배치 실행을 시도했으나 라이선스 단계에서 No valid Unity Editor license found로 종료됐다. Editor 내 설치·창·이벤트 콜백, 리로드·재시작, Player 빌드, 실제 Unity 이벤트의 HTTP 요청·DB 저장, 재시도·중지 동작과 성능은 미검증이다.
+
+동일 변경에서 저장소 lint, typecheck, Next.js 프로덕션 build도 통과했다. Unity C# 컴파일은 JSON 응답 역직렬화 필드에 대한 CS0649 경고 2건과 함께 성공했다.

@@ -2,7 +2,7 @@
 
 ## 현재 상태
 
-로컬 설치 폴더에서 Unity 6000.6.7f1을 확인했다. Editor 실행, 프로젝트 로딩, 플러그인 컴파일은 수행하지 않았다. `packages/unity`는 설계 문서만 있으며 **설치 가능한 플러그인은 아직 없다**.
+Editor 전용 UPM 패키지를 구현했다. Windows 자격 증명 관리자 연동 및 소스 컴파일은 확인했으며 실제 Editor 실행 검증은 라이선스 활성화 대기다. 현재 설치·중지·토큰 보관 동작은 [패키지 README](../packages/unity/README.md), 실행 결과는 [TEST_REPORT](TEST_REPORT.md)를 따른다.
 
 ## 구현 선택
 

@@ -1,9 +1,27 @@
-# DB 통합 검증 계획 (아직 미실행)
+# DB 권한 테스트 (작성 완료, 실제 DB 실행 미검증)
+
+## 실행 가능한 SQL
+
+`security.sql`은 pgTAP 등 추가 확장 없이 실행한다. **승인된 일회용 테스트 Supabase에서만**, migration `202612050001_initial.sql`과 `202612050002_project_creation.sql`을 순서대로 적용한 뒤 postgres 권한으로 실행한다. 승인 전에는 migration이나 이 테스트를 원격에 실행하지 않는다.
+
+psql이 설치되어 있고 사용자가 환경변수/접속 정보를 별도 설정한 경우:
+
+```powershell
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/security.sql
+```
+
+PGHOST/PGPORT/PGDATABASE/PGUSER와 비밀번호는 사용자 로컬 설정으로 제공하며 명령/문서/Git에 실제 값을 넣지 않는다. 또는 승인된 프로젝트 SQL Editor에서 파일 전체를 한 번에 실행한다. 테스트는 합성 사용자 세 명, 프로젝트/연결/원본/일지 fixture와 임시 함수를 만들고 마지막에 ROLLBACK한다. 고정 dummy UUID가 이미 있으면 실패하며 기존 행을 덮어쓰지 않는다. 실패 시 해당 트랜잭션을 ROLLBACK한 후 원인을 확인한다.
+
+검증 내용: 6개 테이블 RLS 활성화, 테이블/컬럼 GRANT, anon/A/B 격리, 공개 프로젝트의 비공개·미래 일지/원본 비노출, owner_id 및 request_id 변경 거절, 직접 INSERT 한도 우회 차단, 프로필 타인 수정 거절, 원본 변경·삭제 거절, 중복 이벤트/FK 거절, RPC 입력 검증·중복 재시도·변경 입력 충돌·분당 5개·총 100개 한도·인증 식별자 누락 거절. 끝의 PASS 문구가 나오고 ROLLBACK까지 완료되어야 이 테스트가 통과한 것이다.
+
+현재 psql/Supabase CLI/Docker 실행 파일을 PATH에서 발견하지 못했다. 따라서 SQL 작성·정적 확인만 수행했으며 PostgreSQL 테스트가 통과했다고 기록하지 않는다. 이 테스트는 DB 역할과 JWT claim을 SQL로 설정하므로 실제 Auth 서명 검증, PostgREST, 동시성, 쿠키 세션까지 검증하지 않는다.
+
+## 실제 JWT 및 동시성 후속 검증
 
 승인받은 테스트 Supabase에 migration을 적용한 후 테스트 사용자 A/B를 생성한다. 실제 JWT와 anon key로 Data API를 호출하고, 별도의 service_role 호출을 비교한다. 각 호출 후 관리자 조회로 최종 행 수를 확인한다. 테스트 데이터/토큰을 저장소나 로그에 남기지 않는다.
 
 1. A의 private/public 프로젝트를 만들고 B/anon은 public만 읽는지 확인.
-2. A가 owner_id=B로 INSERT/UPDATE할 수 없는지 확인.
+2. A가 owner_id=B로 INSERT/UPDATE할 수 없는지 확인. 직접 INSERT는 본인 소유여도 거부되어야 하며 생성은 create_project RPC만 사용한다.
 3. A 공개 프로젝트에 private devlog, public 미래 발행, public 과거 발행을 서버로 생성. B/anon은 마지막 하나만 읽어야 함.
 4. private 프로젝트의 public devlog는 소유자만 조회 가능.
 5. A/B의 연결/원본 이벤트 생성 후 A는 자신의 것만 조회. anon은 원본 SELECT 자체 불가.
@@ -13,5 +31,7 @@
 9. service_role도 이벤트 UPDATE/DELETE GRANT가 없는지 확인. 관리자 변경은 보안 보증 범위 밖.
 10. profiles는 공개용 필드만 포함; 다른 사용자 profile 편집과 created_at 변조 거절.
 11. 세션 만료/로그아웃 후 보호 조회 거절. Realtime publication 추가 후 B/anon에 A 이벤트가 전달되지 않음 확인.
+12. 빈 테스트 계정으로 동일 request_id/동일 입력 RPC 10개를 동시에 호출하면 모두 같은 프로젝트 ID이고 최종 1행이어야 한다. 동일 request_id/다른 입력은 409이며 기존 데이터가 바뀌지 않아야 한다.
+13. 별도 빈 계정으로 서로 다른 request_id 10개를 동시에 보내면 5개만 생성되고 나머지는 429여야 한다. 응답 유실 후 같은 ID 재시도는 한도에 걸리지 않아야 한다. 각 계정의 DB 최종 행 수를 확인한다. 이 동시 테스트는 아직 자동 실행하지 않았다.
 
 정적 Node 검사는 SQL 텍스트의 위험한 변경을 경고할 뿐 위 시나리오를 실행하거나 RLS 안전성을 증명하지 않는다.

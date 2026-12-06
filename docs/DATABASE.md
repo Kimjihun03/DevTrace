@@ -1,13 +1,13 @@
 # 데이터베이스 설계
 
-`supabase/migrations/202612050001_initial.sql`은 **미적용·DB 실행 미검증** 초기 설계다. 운영 DB에 바로 실행하지 않는다. Data API 활성화, 테이블 자동 GRANT 비활성화, 자동 RLS 활성화 설정을 유지하며 SQL에서도 명시적으로 권한을 선언한다.
+`supabase/migrations/202612050001_initial.sql`과 `202612050002_project_creation.sql`은 **미적용·DB 실행 미검증** 상태다. 운영 DB에 바로 실행하지 않는다. Data API 활성화, 테이블 자동 GRANT 비활성화, 자동 RLS 활성화 설정을 유지하며 SQL에서도 명시적으로 권한을 선언한다.
 
 ## 초기 테이블과 권한
 
 | 테이블 | 용도 | anon | authenticated | service_role |
 |---|---|---|---|---|
 | profiles | 공개용 이름/소개만; 이메일 없음 | SELECT | SELECT, 본인 INSERT/일부 UPDATE | SELECT/INSERT/UPDATE |
-| projects | 이름/소개/장르/상태/소유자/공개 여부 | 공개 SELECT | 공개 또는 본인 SELECT, 본인 INSERT/일부 UPDATE | SELECT/INSERT/UPDATE |
+| projects | 이름/소개/장르/상태/소유자/공개 여부 | 공개 SELECT | 공개 또는 본인 SELECT, 본인 일부 UPDATE; 생성은 인증 RPC만 | SELECT/INSERT/UPDATE |
 | project_connections | 프로젝트/도구/폐기 시각, 비밀 없음 | 없음 | 소유자 SELECT | SELECT/INSERT/UPDATE |
 | private.connection_secrets | SHA-256 토큰 해시/만료 시각 | 없음 | 없음 | SELECT/INSERT/UPDATE |
 | development_events | 비공개 원본 이벤트 | 없음 | 소유자 SELECT만 | SELECT/INSERT만 |
@@ -16,6 +16,20 @@
 모든 테이블은 RLS를 활성화한다. 사용자용 write policy가 없는 연결·이벤트·일지는 기본 거부한다. private 테이블에는 사용자 policy 자체를 두지 않는다. service_role은 RLS를 우회하므로 서버의 소유권 검사와 입력 제한이 반드시 필요하다. SQL GRANT도 명시하지만 DB 관리자까지 변경 불가능한 증명 장치는 아니다.
 
 일반 사용자에게 DELETE를 부여하지 않는다. 서비스 출시 전 탈퇴/삭제/법적 보관 정책과 감사 가능한 서버 삭제 절차를 별도로 구현한다. 참조는 기본 RESTRICT/NO ACTION으로 두어 우발적 연쇄 삭제를 방지한다.
+
+## 단계 1 프로젝트 생성 경계
+
+추가 migration은 새 테이블 없이 `projects.request_id uuid`와 `(owner_id,request_id)` UNIQUE를 추가한다. 기존 행에는 무작위 UUID가 채워진다. request_id는 재전송 식별자이며 인증 비밀이 아니다. 공개 프로젝트의 SELECT에는 이 값도 포함될 수 있지만 다른 사용자는 자신의 소유권 범위에서만 재사용할 수 있다. 기존 baseline은 변경하지 않는다.
+
+`public.create_project(p_request_id uuid,p_name text,p_description text,p_genre text,p_status text,p_visibility text)`는 `public.projects` 복합 행 하나를 반환한다. SDK에서는 `.rpc(...).single()`로 받는다. 여섯 인수는 필수이며 name의 바깥 공백을 제거하고 이름 1–100자, 소개 최대 5000자, 장르 최대 80자, 기존 status/visibility 열거값을 DB에서도 검증한다. owner_id/id/created_at은 인수로 받지 않는다.
+
+- `authenticated`의 직접 INSERT는 테이블 권한뿐 아니라 baseline의 **컬럼 INSERT 권한까지 철회**한다. 따라서 직접 Data API 호출로 생성 한도를 우회할 수 없다. 기존 소유자 UPDATE RLS와 컬럼별 GRANT는 유지하며 owner_id/request_id/created_at 변경은 허용하지 않는다.
+- RPC는 `SECURITY DEFINER`, 빈 search_path, 완전 한정 객체명을 사용한다. PUBLIC/anon/service_role EXECUTE를 철회하고 authenticated에만 부여한다. RLS를 우회하는 이 한정된 함수 내부에서는 `auth.uid()`가 없으면 거부하고, 기존 행 조회·한도 계산·INSERT 모두 해당 사용자로 고정한다. 일반 목록/상세 조회는 계속 사용자 JWT와 RLS를 사용한다.
+- 사용자별 트랜잭션 advisory lock 뒤 동일 UUID/동일 입력이면 기존 행을 반환한다. 다른 입력이면 `PT409`. 이 반환은 한도 검사보다 먼저 수행하여 응답 유실 후 재시도가 한도 때문에 실패하지 않게 한다. 반환 행이 이후 편집된 경우 원래 입력 재전송도 충돌할 수 있으며 새 프로젝트를 만들지는 않는다.
+- 사용자별 새 생성은 최근 1분 5개, 총 100개까지 허용한다. 초과하면 `PT429`. 여러 서버 인스턴스도 같은 잠금을 사용한다. READ COMMITTED의 잠금 이후 새 스냅샷을 전제로 하며 다른 격리 수준은 `PT409`로 거부한다. 성공 행 수에 대한 한도이며 인증 실패/조회/충돌 요청 자체의 전체 트래픽 제한을 대신하지 않는다.
+- `PT400`: 입력 오류, `PT401`: 인증 식별자 없음, `PT409`: 요청 충돌 또는 격리 수준, `PT429`: 생성 한도. 서버 관리자 직접 작업은 한도의 보증 범위 밖이며 이번 웹 경로에 관리자 키는 사용하지 않는다.
+
+SQL 테스트 `supabase/tests/security.sql`은 트랜잭션 안에서 합성 A/B/한도 계정을 만들고 anon/authenticated/service_role로 실제 쿼리를 시도한 뒤 ROLLBACK한다. 이 파일 작성 및 정적 검토는 PostgreSQL 실행 통과가 아니다. 실제 JWT 경유/동시 요청/세션 만료는 별도 통합 검증이 필요하다.
 
 ## 제약과 식별자
 
@@ -47,6 +61,6 @@
 
 ## 적용 절차
 
-별도 승인 후 테스트 Supabase에 migration 적용 → 실제 JWT 두 계정과 anon/service_role로 `supabase/tests/README.md` 검증 → DB 타입 생성 → Realtime publication migration 추가 → 운영 적용 승인. 자동 GRANT에 의존하지 않으며 새 RPC의 기본 PUBLIC EXECUTE도 반드시 철회한다. 새 테이블/기능은 적용 순서가 있는 추가 migration으로 관리한다.
+별도 승인 후 테스트 Supabase에 `202612050001` → `202612050002` 순서로 migration 적용 → `supabase/tests/security.sql` 실행 → 실제 JWT 두 계정과 anon/service_role로 `supabase/tests/README.md` 검증 → DB 타입 생성 → Realtime publication migration 추가 → 운영 적용 승인. 자동 GRANT에 의존하지 않으며 새 RPC의 기본 PUBLIC EXECUTE도 반드시 철회한다. 새 테이블/기능은 적용 순서가 있는 추가 migration으로 관리한다.
 
-공식 근거: [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Data API 보안](https://supabase.com/docs/guides/api/securing-your-api).
+공식 근거: [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Data API 보안](https://supabase.com/docs/guides/api/securing-your-api), [DB 함수 권한](https://supabase.com/docs/guides/database/functions), [PostgreSQL advisory lock](https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS).

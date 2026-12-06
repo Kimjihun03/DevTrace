@@ -3,3 +3,18 @@
 :root { color-scheme: dark; }
 body { margin: 0; background: #101716; color: #ecf4f0; font-family: Arial, "Malgun Gothic", sans-serif; }
 ::selection { background: #a7f3d0; color: #101716; }
+a { color: #a7f3d0; text-underline-offset: 4px; }
+a:hover { text-decoration: underline; }
+.content { max-width: 48rem; margin: 0 auto; padding: 3rem 1.5rem; overflow-wrap: anywhere; }
+.content h1 { font-size: 2rem; font-weight: 700; margin: 1.5rem 0; }
+.content p { margin: 1rem 0; line-height: 1.7; }
+.content nav { display: flex; align-items: center; flex-wrap: wrap; gap: 1.5rem; }
+.form-stack { display: grid; gap: 1rem; max-width: 36rem; }
+.form-stack label { display: grid; gap: .5rem; }
+input, textarea, select { min-width: 0; width: 100%; border: 1px solid #71837d; border-radius: .4rem; padding: .75rem; background: #182420; color: #ecf4f0; }
+button { border-radius: .4rem; padding: .7rem 1.2rem; background: #a7f3d0; color: #101716; cursor: pointer; }
+button:disabled { opacity: .6; cursor: wait; }
+:focus-visible { outline: 3px solid #6ee7b7; outline-offset: 3px; }
+[role="alert"] { color: #fda4af; }
+.project-list { display: grid; gap: 1rem; }
+.project-list li { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid #42574f; padding: 1rem 0; }

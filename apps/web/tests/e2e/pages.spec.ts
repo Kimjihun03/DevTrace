@@ -46,6 +46,12 @@ test("unknown route renders 404 and browser back returns home", async ({ page },
   expect(pageErrors).toEqual([]);
 });
 
-test("product button and link interactions", async () => {
-  test.skip(true, "현재 안내 페이지에는 버튼과 링크가 없음. 실제 기능 구현 시 대상과 기대 결과를 지정해 추가한다.");
+test("home links open login and signup forms", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "로그인", exact: true }).click();
+  await expect(page).toHaveURL("/auth/login");
+  await expect(page.getByLabel("이메일", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "회원가입", exact: true }).click();
+  await expect(page).toHaveURL("/auth/signup");
+  await expect(page.getByRole("button", { name: "회원가입", exact: true })).toBeVisible();
 });

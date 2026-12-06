@@ -1,5 +1,9 @@
 # DB 권한 테스트 (작성 완료, 실제 DB 실행 미검증)
 
+## Unity 연동 토큰 관리
+
+테스트 프로젝트 SQL Editor에서 `202612050003_unity_connections.sql` 전체를 적용한 후, 별도 쿼리에서 `unity_connections.sql`을 `postgres` 역할로 `BEGIN`부터 `ROLLBACK`까지 한 번에 실행한다. 오류 없이 `PASS: Unity connection permissions and lifecycle; rolling back fixtures`가 표시되어야 한다. 합성 사용자는 고정 UUID가 충돌하면 생성에 실패하고, 검증 데이터는 트랜잭션에서 롤백된다. 브라우저 E2E의 Supabase 응답은 시뮬레이션이므로 이 SQL 결과를 대신하지 않는다.
+
 ## 실행 가능한 SQL
 
 `security.sql`은 pgTAP 등 추가 확장 없이 실행한다. **승인된 일회용 테스트 Supabase에서만**, migration `202612050001_initial.sql`과 `202612050002_project_creation.sql`을 순서대로 적용한 뒤 postgres 권한으로 실행한다. 승인 전에는 migration이나 이 테스트를 원격에 실행하지 않는다.

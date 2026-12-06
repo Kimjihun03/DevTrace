@@ -1,5 +1,18 @@
 # 테스트 및 검증 결과
 
+## 이메일 확인 콜백 회귀
+
+- 앱의 회원가입 호출이 PKCE challenge와 `/auth/confirm` 리다이렉트를 보냄을 로컬 시뮬레이션에서 확인했다. 기존 콜백은 `token_hash`만 처리했다. 수정 후 가입 브라우저 쿠키의 verifier가 challenge와 일치할 때 코드가 세션으로 교환되고 보호 페이지를 읽을 수 있었다. verifier 없는 요청과 코드·해시를 함께 보낸 요청은 거절됐다. 기존 이메일 해시 검증과 내부 리다이렉트도 통과했다.
+- 프로덕션 빌드를 포함한 이메일 확인 관련 Playwright **9개 통과**, lint 종료 0. 실제 메일 수신과 Supabase 대시보드의 템플릿·Redirect URL 값은 미검증이다.
+
+## Unity 연동 토큰 관리
+
+- 자동 검사: `npm.cmd test` 8개 통과, `npm.cmd run lint` 및 `npm.cmd run typecheck` 종료 0. 프로덕션 빌드를 포함한 `npm.cmd run test:e2e`에서 Chromium 데스크톱·태블릿·모바일 **48개 통과**. Supabase는 루프백 시뮬레이션을 사용했다.
+- 추가 E2E는 공개 프로젝트에 대해서도 익명·타인의 토큰 관리 요청 거절, Origin 검사, 도구 주입 거절, 소유자 발급 및 화면의 최초 표시, `no-store`, 새로고침과 목록의 토큰 비노출, 중복 재발급 충돌, 반복 폐기를 확인했다.
+- 구현 전 테스트에서 관리 경로가 없어 404를 확인했다. 구현 후 Next.js가 본문 없는 DELETE에 빈 스트림을 제공해 400이 반환되는 문제가 있었고, 실제 데이터의 유무를 확인하도록 수정했다. 최종 실행에서 회귀 테스트가 통과했다.
+- 실제 Supabase 검증(사용자 실행): DevTrace 테스트 프로젝트에 `202612050003_unity_connections.sql`을 적용하고, `supabase/tests/unity_connections.sql`에서 `PASS: Unity connection permissions and lifecycle; rolling back fixtures`를 확인했다. 사용자 요청에 따라 이미 통과한 검사를 반복 실행하지 않았다.
+- 웹 수동 검증(사용자 확인): 연동 토큰 관리 기능이 정상 동작했다. 실제 배포 환경 로그의 비밀 제외 및 별도 DB 동시 요청 부하 검증은 실행하지 않았다.
+
 ## SQL 권한 검사 및 실제 access token 만료 확인 (2026-12-06)
 
 - **SQL 권한 검사 통과(사용자 실행).** 사용자가 DevTrace SQL Editor에서 `postgres` 역할로 `supabase/tests/security.sql` 전체를 실행하고 `PASS: role/RLS/GRANT/creation assertions completed; rolling back fixtures`를 확인했다. 파일은 `BEGIN`부터 마지막 `ROLLBACK`까지 한 트랜잭션으로 실행하며, 역할·JWT claims와 합성 행은 해당 실행에만 사용한다.

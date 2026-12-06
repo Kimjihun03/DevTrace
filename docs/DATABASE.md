@@ -33,6 +33,12 @@ SQL 테스트 `supabase/tests/security.sql`은 트랜잭션 안에서 합성 A/B
 
 ## 제약과 식별자
 
+### Unity 연결 관리 (`202612050003`, 테스트 프로젝트 적용 확인)
+
+기존 `project_connections`와 `private.connection_secrets`를 재사용한다. 새 `manage_unity_connections` 함수는 `SECURITY INVOKER`와 빈 `search_path`를 사용하고 `service_role`만 실행한다. 호출자 UUID는 검증된 웹 세션에서 가져오며 프로젝트 소유권은 사용자 RLS 조회와 함수 내부에서 각각 확인한다. 목록에는 연결 ID, 도구, 생성·폐기·만료 시각만 반환한다. 기존 테이블 권한과 RLS는 유지한다.
+
+프로젝트별 트랜잭션 잠금으로 발급 요청 중복, 분당 5회 및 활성 연결 10개 한도를 제어한다. 폐기와 새 연결·해시 저장은 재발급 트랜잭션 안에서 함께 성공하거나 롤백된다. 기존 연결의 원본 기록은 보존한다. 발급 토큰은 SHA-256 해시만 DB에 전달하며, API 오류와 로깅에 원문·해시를 포함하지 않는다. 배포 시 요청·응답 본문 및 DB 파라미터 로깅에서 비밀이 제외되는지도 확인한다.
+
 - 프로젝트와 사용자 UUID. 소유권 이전은 지원하지 않으며 owner_id UPDATE 권한이 없다.
 - 연결 `(id,project_id)` 복합 FK로 타 프로젝트 연결 ID 삽입을 차단한다.
 - 이벤트 `(connection_id,event_id)` UNIQUE. 재전송 시 새로운 ID를 발급하지 않는다.

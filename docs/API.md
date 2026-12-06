@@ -1,6 +1,6 @@
 # API 계약 초안
 
-모든 경로는 **설계만 존재**한다. 현재 앱에 Route Handler는 없다. `/api/v1`을 기준으로 고정하고 구현 시 실제 요청/응답 테스트를 추가한다.
+`/api/v1`을 기준으로 한다. 프로젝트 조회·생성과 아래 Unity 토큰 관리 경로는 웹에 구현됐다. 테스트 Supabase 적용과 웹 확인 결과는 [TEST_REPORT.md](TEST_REPORT.md)에 기록한다.
 
 | 메서드·경로 | 인증/권한 | 동작 |
 |---|---|---|
@@ -8,9 +8,10 @@
 | POST /projects | 사용자 JWT | 본인 소유 프로젝트 생성, 201 |
 | GET /projects/:id | 공개 또는 소유자 | 미허용 대상은 404 |
 | PATCH /projects/:id | 소유자 | 이름/소개/장르/상태/공개 여부만 수정 |
-| POST /projects/:id/connections | 소유자 | 토큰 한 번 표시, Cache-Control: no-store |
+| GET /projects/:id/connections | 소유자 | 활성 우선 최대 50개 Unity 연결의 공개 가능한 메타데이터 |
+| POST /projects/:id/connections | 소유자 | `request_id` UUID로 발급, `201`, 토큰 한 번 표시, `no-store` |
 | DELETE /projects/:id/connections/:id | 소유자 | 실제 삭제 대신 revoked_at 설정, 204 |
-| POST /projects/:id/connections/:id/rotate | 소유자 | 기존 폐기+새 연결/토큰 발급 원자적 처리 |
+| POST /projects/:id/connections/:id/rotate | 소유자 | `request_id` UUID, 기존 폐기와 새 발급을 원자적으로 수행, `201` |
 | POST /events/batch | Unity Bearer 토큰 | 검증 후 일괄 추가, 중복은 성공 결과로 반환 |
 | GET /projects/:id/events | 소유자 JWT | 원본 조회; 최신순 (received_at,id) 커서 |
 | POST /projects/:id/devlogs | 소유자 JWT | 수동 초안 생성; author_kind는 서버 결정 |
@@ -46,6 +47,8 @@ project_id, connection_id, source, received_at은 본문에서 받지 않는다.
 - 401 무효/만료/폐기 토큰, 403 권한 부족, 413 본문 초과, 415 형식 오류, 429+Retry-After 한도, 503 일시 실패. 오류는 `{error:{code,message,request_id}}`로 비밀 없이 반환한다.
 
 ## 토큰과 세션
+
+발급·재발급의 JSON 본문은 `{ "request_id": "UUID" }`만 받으며 성공 응답은 `{ "connection": {...}, "token": "..." }`이다. 재시도에는 같은 UUID를 사용한다. 응답을 잃은 이미 완료된 요청은 `409`로 거절하며 목록에서 연결 ID를 확인한 뒤 해당 연결을 재발급할 수 있다. 폐기는 본문 없이 호출하고 이미 폐기된 연결에도 `204`를 반환한다. 프로젝트당 발급·재발급은 분당 5회, 활성 Unity 연결은 최대 10개다.
 
 토큰은 암호학적 난수 32바이트 이상, 서버에는 SHA-256 해시만 저장, 기본 만료 90일 제안. 토큰 발급 직후 한 번만 보여준다. 폐기·한도·쓰기 작업은 잠금/트랜잭션으로 경합을 제어하여 폐기 완료 후 새 수집이 통과하지 않게 한다. 회전 후 이전 연결에 남은 큐를 새 연결로 조용히 바꾸지 않는다.
 

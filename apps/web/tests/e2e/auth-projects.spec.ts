@@ -93,6 +93,25 @@ test("successful simulated email confirmation creates a protected session", asyn
   expect(response?.headers()["cache-control"]).toContain("no-store");
 });
 
+test("PKCE signup confirmation exchanges the code using the signup browser cookie", async ({ page, request }) => {
+  const callback = "/auth/confirm?code=simulation-signup-code-000001&next=https://example.test";
+  await page.goto("/auth/signup");
+  await page.getByLabel("이메일", { exact: true }).fill("a@example.test");
+  await page.getByLabel("비밀번호", { exact: true }).fill("simulation-password");
+  await page.getByRole("button", { name: "회원가입", exact: true }).click();
+  await expect(page.getByRole("status")).toBeVisible();
+
+  const foreign = await request.get(callback, { maxRedirects: 0 });
+  expect(foreign.status()).toBe(303);
+  expect(foreign.headers().location).toBe(`${origin}/auth/login?confirmation=failed`);
+  await page.goto(callback);
+  await expect(page).toHaveURL(`${origin}/projects`);
+  await expect(page.getByRole("heading", { name: "내 프로젝트", exact: true })).toBeVisible();
+  await expect(page.getByText("등록한 프로젝트가 없습니다.")).toBeVisible();
+  const mixed = await request.get(`${callback}&token_hash=simulation-token-valid-000000&type=email`, { maxRedirects: 0 });
+  expect(mixed.headers().location).toBe(`${origin}/auth/login?confirmation=failed`);
+});
+
 test("expired simulated access token refreshes and rotates cookies", async ({ request, page, context }) => {
   await request.post(`${backend}/__test/expire-next-login`);
   await apiLogin(context.request);

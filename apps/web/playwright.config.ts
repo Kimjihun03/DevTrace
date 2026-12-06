@@ -33,7 +33,7 @@ export default defineConfig({
         NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54329",
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_simulation",
         APP_ORIGIN: "http://127.0.0.1:3100",
-        SUPABASE_SECRET_KEY: "",
+        SUPABASE_SECRET_KEY: "sb_secret_" + "simulation",
       },
     },
   ],

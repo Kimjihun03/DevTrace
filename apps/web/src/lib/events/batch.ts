@@ -1,6 +1,6 @@
 import { HttpError, uuid } from '@/lib/validation';
 
-const eventKinds = new Set(['script.changed', 'play.entered', 'play.exited', 'recording.started', 'recording.stopped']);
+const eventKinds = new Set(['script.changed', 'play.entered', 'play.exited', 'recording.started', 'recording.stopped', 'script.content_revisited']);
 const eventFields = new Set(['event_id', 'kind', 'occurred_at', 'asset_ref']);
 const utc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?Z$/;
 
@@ -14,7 +14,8 @@ export function parseEventBatch(body: Record<string, unknown>) {
     const event = entry as Record<string, unknown>;
     const { event_id, kind, occurred_at, asset_ref } = event;
     if (Object.keys(event).some(key => !eventFields.has(key)) || !uuid(event_id) || typeof kind !== 'string' || !eventKinds.has(kind)
-      || ('asset_ref' in event && !uuid(asset_ref)) || typeof occurred_at !== 'string' || !utc.test(occurred_at)) {
+      || (('asset_ref' in event || kind === 'script.content_revisited') && !uuid(asset_ref))
+      || typeof occurred_at !== 'string' || !utc.test(occurred_at)) {
       throw new HttpError(400, 'EVENT', '이벤트 ID, 유형 및 UTC 시각을 확인해 주세요.');
     }
     const instant = Date.parse(occurred_at);

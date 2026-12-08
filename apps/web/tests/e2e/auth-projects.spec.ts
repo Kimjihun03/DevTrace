@@ -24,6 +24,22 @@ test.beforeEach(async ({ request }) => {
   expect((await request.post(`${backend}/__test/reset`)).ok()).toBe(true);
 });
 
+test("home and login page follow the current session", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "로그인", exact: true })).toBeVisible();
+  await login(page);
+  await page.getByRole("link", { name: "DevTrace", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: "로그인", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "내 프로젝트", exact: true })).toBeVisible();
+  await page.goto("/auth/login");
+  await expect(page).toHaveURL("/projects");
+  await page.getByRole("button", { name: "로그아웃", exact: true }).click();
+  await expect(page).toHaveURL("/auth/login");
+  await page.getByRole("link", { name: "DevTrace", exact: true }).click();
+  await expect(page.getByRole("link", { name: "로그인", exact: true })).toBeVisible();
+});
+
 test("simulated login, project registration, list, detail and logout", async ({ page }, testInfo) => {
   await login(page);
   await expect(page.getByRole("heading", { name: "내 프로젝트", exact: true })).toBeVisible();
@@ -112,17 +128,19 @@ test("PKCE signup confirmation exchanges the code using the signup browser cooki
   expect(mixed.headers().location).toBe(`${origin}/auth/login?confirmation=failed`);
 });
 
-test("expired simulated access token refreshes and rotates cookies", async ({ request, page, context }) => {
+test("home refreshes an expired simulated access token and rotates cookies", async ({ request, page, context }) => {
   await request.post(`${backend}/__test/expire-next-login`);
   await apiLogin(context.request);
   const before = (await context.cookies()).filter(cookie => cookie.name.startsWith("sb-"));
   expect(before.length).toBeGreaterThan(0);
-  await page.goto("/projects");
-  await expect(page.getByRole("heading", { name: "내 프로젝트", exact: true })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "로그인", exact: true })).toHaveCount(0);
   const after = (await context.cookies()).filter(cookie => cookie.name.startsWith("sb-"));
   expect(after.length).toBeGreaterThan(0);
   // Compare only a boolean so assertion output never contains session cookies.
   expect(JSON.stringify(before.map(cookie => cookie.value)) !== JSON.stringify(after.map(cookie => cookie.value))).toBe(true);
+  await page.getByRole("link", { name: "내 프로젝트", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "내 프로젝트", exact: true })).toBeVisible();
 });
 
 test("Auth-rejected session cannot read private data through still-valid simulated REST JWT", async ({ request }) => {

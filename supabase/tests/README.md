@@ -43,3 +43,37 @@ PGHOST/PGPORT/PGDATABASE/PGUSER와 비밀번호는 사용자 로컬 설정으로
 13. 별도 빈 계정으로 서로 다른 request_id 10개를 동시에 보내면 5개만 생성되고 나머지는 429여야 한다. 응답 유실 후 같은 ID 재시도는 한도에 걸리지 않아야 한다. 각 계정의 DB 최종 행 수를 확인한다. 이 동시 테스트는 아직 자동 실행하지 않았다.
 
 정적 Node 검사는 SQL 텍스트의 위험한 변경을 경고할 뿐 위 시나리오를 실행하거나 RLS 안전성을 증명하지 않는다.
+
+## 005 Development timeline
+
+004 이후 테스트 Supabase에 202612050005_development_timeline.sql을 적용한 다음, SQL Editor에서 postgres 역할로 development_timeline.sql 전체를 실행한다. 예상 메시지는 아래와 같다.
+
+    PASS: timeline publication, privileges, owner isolation and daily activity; rolling back fixtures
+
+SQL은 임시 계정 두 개와 공개 테스트 프로젝트를 트랜잭션 안에서 사용하고 마지막에 롤백한다. 실제 구독 확인은 별도로 진행한다. 소유자, 다른 사용자, 비로그인 브라우저에서 프로젝트를 연 뒤 테스트 이벤트를 전송하고 소유자에게만 새 이벤트가 표시되는지 확인한다. 소유자 브라우저를 오프라인으로 전환해 이벤트를 여러 건 전송한 후 다시 연결하고 표시 건수를 원본과 대조한다.
+
+## 006 공개 개발 현황
+
+005 이후 승인된 테스트 Supabase에 202612050006_public_development_overview.sql을 적용한다. SQL Editor의 postgres 역할로 public_development_overview.sql 전체를 실행하면 아래 결과가 한 행으로 반환된다.
+
+    PASS: consent, public overview, activity dates and owner isolation; fixtures rolled back
+
+기존 공개 프로젝트의 공개 상태는 유지된다. 소유자가 동의한 뒤부터 기본 현황이 공개된다. 검증 SQL의 계정·프로젝트·이벤트·동의 데이터는 롤백한다.
+
+## 007 검증
+
+006 이후 승인된 테스트 DB에 202612050007_script_state_observation.sql을 적용하고 SQL Editor에서 postgres 역할로 script_state_observation.sql 전체를 실행한다. 아래 결과가 한 행으로 반환된다.
+
+    PASS: script state identity, pair retry and activity counts; fixtures rolled back
+
+## 008 반복 활동 분석 검증
+
+007 이후 승인된 테스트 Supabase에 202612050008_development_patterns.sql을 적용하고 postgres 역할로 development_patterns.sql 전체를 실행한다. 아래 결과가 한 행으로 반환된다.
+
+    PASS: pattern boundaries, privacy, clock handling and settings; fixtures rolled back
+
+실제 공개 동의가 있는 테스트 프로젝트의 개발 현황에서 분석 기간·식별률·규칙 상태를 확인한다. 비공개 전환 후 공개 집계가 404인지 확인한다.
+
+## 009 검증
+
+009 이후 selected_devlogs.sql을 실행하면 PASS: selected draft, owner approval and withdrawal; fixtures rolled back 결과를 반환한다.

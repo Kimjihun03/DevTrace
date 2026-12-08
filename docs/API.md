@@ -55,3 +55,32 @@ project_id, connection_id, source, received_at은 본문에서 받지 않는다.
 토큰은 암호학적 난수 32바이트 이상, 서버에는 SHA-256 해시만 저장, 기본 만료 90일 제안. 토큰 발급 직후 한 번만 보여준다. 폐기·한도·쓰기 작업은 잠금/트랜잭션으로 경합을 제어하여 폐기 완료 후 새 수집이 통과하지 않게 한다. 회전 후 이전 연결에 남은 큐를 새 연결로 조용히 바꾸지 않는다.
 
 웹은 Supabase SSR 세션 검증을 사용한다. 쿠키 기반 변경 요청은 Origin/CSRF를 검증하고 사용자 JWT로 소유권을 확인한다. Unity 수집 API는 웹 쿠키를 인증 수단으로 쓰지 않는다. 로그에는 토큰, 요청 본문, 개인 경로를 남기지 않는다. 공개 일지는 HTML을 그대로 렌더링하지 않고 허용된 텍스트/안전한 Markdown만 처리한다.
+
+## 기본 개발 현황 공개
+
+공개 프로젝트 등록 시 POST /api/v1/projects는 overview_consent_version에 development-overview-v1을 요구한다. PATCH /api/v1/projects/:id는 소유자의 공개 범위 변경을 처리한다. 공개 또는 기존 공개 프로젝트의 기본 현황 활성화에는 같은 버전의 동의가 필요하다. 비공개 전환 시 현재 동의는 종료된다.
+
+GET /api/v1/projects/:id/development-overview는 유효한 동의가 있는 공개 프로젝트에 한해 최근 활동일, KST 기준 30일 달력, 활동 일수, 도구별 수신 상태, AI 관측 상태 및 분석 지원 상태를 반환한다. 비공개 및 미동의 프로젝트는 404다. 상태 변경 요청은 기존 세션과 Origin 검증을 사용한다.
+
+## 007 스크립트 내용 재관측
+
+script.changed의 asset_ref는 선택형이다. script.content_revisited에서는 로컬 무작위 UUID asset_ref가 필수다. 신규 종류는 기존 배치 스키마 1로 전송하고, 짝이 되는 script.changed와 각각 다른 event_id를 사용한다. 여기에 내용 해시, 이름, 경로, 원본 GUID 또는 코드 필드를 추가하지 않는다. API·DB가 007 계약을 지원한 뒤 새 플러그인을 연동한다.
+
+## 008 서버 기반 반복 활동 집계
+
+GET /api/v1/projects/:id/development-overview의 patterns에는 version, starts_at, ends_at, total_changes, identifiable_changes, identifiable_percent, delayed_events, clock_excluded_events와 규칙별 상태가 포함된다. 상태는 observed, not_observed, insufficient_data이며 분모가 0이면 식별 가능 비율은 null이다. 이전 DB의 not_available 응답도 화면에서 처리한다. 비공개 또는 동의가 철회된 프로젝트는 기존과 동일하게 404다.
+
+## 009 선택 기록 공개
+
+GET /api/v1/projects/:id/devlogs는 기존 RLS를 적용한 최근 50개 일지를 반환한다. POST는 request_id, title, body, event_ids를 받아 비공개 수동 초안을 만든다. 선택할 수 있는 대상은 해당 프로젝트의 실제 자동 수집 이벤트 최대 50건이다. 서버는 종류별 건수만 일지 텍스트에 추가한다.
+
+POST /api/v1/devlogs/:id/publish는 소유자가 검토한 수동 초안을 발행한다. DELETE는 같은 일지를 비공개로 전환하며 행은 보존한다. 발행에는 공개 프로젝트와 유효한 공개 동의가 필요하다.
+
+## 데모, AI 및 커뮤니티 확장
+
+- `POST /api/v1/demo`는 로그인과 서버 데모 플래그를 요구한다. 서버가 시뮬레이션 출처와 허용 시나리오를 결정한다.
+- `POST /api/v1/projects/{id}/devlogs/ai`는 소유자의 선택 기록과 명시적 동의를 검증하고, 선택한 종류별 건수만 AI 제공자에게 보낸다. 새 일지는 비공개다. `/api/v1/devlogs/{id}/review`에서 수정·검토 후 공개를 요청할 수 있다.
+- AI 초안은 사용자별 하루 3회까지 시도할 수 있다. 입력·소유권 검증이 끝난 뒤 Gemini에 요청하기 직전에 예약하므로 제공자 오류나 시간 초과도 포함된다. DevTrace의 `429 RATE_LIMIT`은 다음 00:00 UTC까지의 초를 `Retry-After`로 반환한다. Gemini의 `429 PROVIDER_RATE_LIMIT`은 제공자가 준 재시도 시간이 있을 때만 이 헤더를 반환한다. 제공자 일시 장애는 `503 PROVIDER_UNAVAILABLE`, 시간 초과는 `504 PROVIDER_TIMEOUT`, 응답 형식 문제는 `502 PROVIDER_RESPONSE`로 구분한다.
+- `POST /api/v1/ai-events`는 AI 도구 전용 Bearer 토큰과 `event_id` 하나를 받는다. 토큰에 연결된 프로젝트·도구를 서버가 결정한다. Unity 토큰, 임의 출처 및 추가 필드가 거절된다.
+- 공개 탐색은 `/explore`에서 제목·설명 검색과 장르·연동 도구·데모 필터를 제공한다. 외부 게임 링크는 소유자가 `PATCH /api/v1/projects/{id}/play-link`로 설정한다.
+- `POST /api/v1/projects/{id}/community`는 로그인 세션과 같은 사이트 Origin을 요구한다. `action`은 `follow`, `unfollow`, `comment`, `edit`, `remove`, `feedback` 중 하나다. 댓글 작업에는 `devlog`, 수정·삭제에는 `message`, 메시지 작성·수정에는 최대 1000자의 `body`가 필요하다. 사용자별로 분당 10건을 제한한다.

@@ -9,6 +9,7 @@ test-results/
 !.env.example
 .npm-cache/
 .vercel/
+/supabase/.temp/
 *.log
 .DS_Store
 **/[Ll]ibrary/

@@ -8,6 +8,7 @@ const accounts = new Map([
 ]);
 const sessions = new Map();
 const projects = new Map();
+const overviewConsents = new Set();
 const connections = new Map();
 const events = new Map();
 let failNext = false;
@@ -45,7 +46,7 @@ createServer(async (request, response) => {
 
     if (url.pathname === "/health") return send(200, { simulation: true });
     if (url.pathname === "/__test/reset") {
-      sessions.clear(); projects.clear(); connections.clear(); events.clear(); failNext = false; rejectAuth = false; expireNextLogin = false; signupChallenge = undefined;
+      sessions.clear(); projects.clear(); overviewConsents.clear(); connections.clear(); events.clear(); failNext = false; rejectAuth = false; expireNextLogin = false; signupChallenge = undefined;
       return send(200, { simulation: true });
     }
     if (url.pathname === "/__test/fail-next") { failNext = true; return send(200, {}); }
@@ -94,6 +95,7 @@ createServer(async (request, response) => {
       : send(403, { error_code: "otp_expired", msg: "Simulation: invalid verification link" });
     if (url.pathname === "/rest/v1/rpc/create_project") {
       if (!current) return send(401, { code: "42501", message: "Not authenticated" });
+      if (body.p_visibility === "public" && body.p_consent_version !== "development-overview-v1") return send(422, { code: "PT422" });
       if (failNext) { failNext = false; return send(503, { code: "SIMULATION_UNAVAILABLE", message: "Simulation database unavailable" }); }
       const existing = [...projects.values()].find(item => item.owner_id === current.id && item.request_id === body.p_request_id);
       if (existing) {
@@ -103,7 +105,28 @@ createServer(async (request, response) => {
       if ([...projects.values()].filter(item => item.owner_id === current.id).length >= 5) return send(429, { code: "PT429", message: "Rate limited" });
       const created = { id: randomUUID(), owner_id: current.id, request_id: body.p_request_id, name: body.p_name, description: body.p_description, genre: body.p_genre, status: body.p_status, visibility: body.p_visibility, created_at: new Date().toISOString() };
       projects.set(created.id, created);
+      if (body.p_visibility === "public") overviewConsents.add(created.id);
       return send(200, created);
+    }
+    if (url.pathname === "/rest/v1/rpc/set_project_publication") {
+      const project = projects.get(body.p_project_id);
+      if (!current || project?.owner_id !== current.id) return send(404, { code: "PT404" });
+      if (body.p_visibility === "public" && body.p_consent_version !== "development-overview-v1") return send(422, { code: "PT422" });
+      project.visibility = body.p_visibility;
+      if (project.visibility === "public") overviewConsents.add(project.id);
+      else overviewConsents.delete(project.id);
+      return send(204, null);
+    }
+    if (url.pathname === "/rest/v1/rpc/public_development_overview") {
+      const project = projects.get(body.p_project_id);
+      return send(200, project?.visibility === "public" && overviewConsents.has(project.id)
+        ? { last_activity_date: null, activity_days: 0, calendar: [], tools: [], ai_activity: "not_observed", patterns: {
+          version: 1, starts_at: '2026-12-06T00:00:00Z', ends_at: '2026-12-07T00:00:00Z',
+          total_changes: 25, identifiable_changes: 20, identifiable_percent: 80,
+          delayed_events: 2, clock_excluded_events: 1,
+          rules: { rapid_edits: 'observed', edit_concentration: 'not_observed', rapid_play: 'insufficient_data', content_revisits: 'insufficient_data' },
+        } }
+        : null);
     }
     if (url.pathname === "/rest/v1/rpc/manage_unity_connections") {
       if (request.headers.apikey !== 'sb_secret_' + 'simulation') return send(403, { code: '42501' });

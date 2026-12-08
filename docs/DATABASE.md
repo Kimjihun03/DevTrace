@@ -73,3 +73,23 @@ SQL 테스트 `supabase/tests/security.sql`은 트랜잭션 안에서 합성 A/B
 별도 승인 후 테스트 Supabase에 `202612050001` → `202612050002` 순서로 migration 적용 → `supabase/tests/security.sql` 실행 → 실제 JWT 두 계정과 anon/service_role로 `supabase/tests/README.md` 검증 → DB 타입 생성 → Realtime publication migration 추가 → 운영 적용 승인. 자동 GRANT에 의존하지 않으며 새 RPC의 기본 PUBLIC EXECUTE도 반드시 철회한다. 새 테이블/기능은 적용 순서가 있는 추가 migration으로 관리한다.
 
 공식 근거: [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Data API 보안](https://supabase.com/docs/guides/api/securing-your-api), [DB 함수 권한](https://supabase.com/docs/guides/database/functions), [PostgreSQL advisory lock](https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS).
+
+## 006 기본 개발 현황 공개
+
+비공개 development_overview_consents는 서버가 기록한 동의 버전과 시각 및 철회 시각을 보관한다. 기존 프로젝트는 마이그레이션에서 갱신하지 않는다. 트리거는 동의 없는 신규 공개 및 비공개에서 공개로 전환하는 쓰기를 차단한다. 제한된 공개 집계 함수는 공개 상태와 유효한 동의를 같은 쿼리에서 확인하며 원본 테이블의 GRANT·RLS는 유지한다.
+
+## 008 반복 활동 분석
+
+private.development_pattern_settings는 활성 버전의 임계값과 시간 기준을 저장한다. 규칙을 바꿀 때 관리자 트랜잭션에서 이전 버전을 비활성화하고 다음 버전을 활성화한다. 공개 함수는 006의 공개 상태·동의 검사를 호출하고, 그 경계를 통과한 프로젝트에만 제한된 분석 결과를 합친다. 원본 이벤트의 GRANT와 RLS는 유지한다. 부분 인덱스는 실제 자동 수집의 script.changed, play.entered, script.content_revisited만 포함한다.
+
+## 009 선택 개발 일지
+
+기존 devlogs 테이블을 재사용한다. 쓰기 RPC 두 개에만 authenticated 실행 권한을 부여하고, 두 함수는 DB에서 소유권을 확인한다. 원본 기록의 참조, 내부 ID, 시각과 그 밖의 메타데이터를 일지에 저장하지 않는다. 종류별 건수만 스냅샷 텍스트로 추가한다. 원본과 일지의 기존 GRANT·RLS를 유지한다.
+
+## 010–014 데모, AI, 탐색 및 커뮤니티
+
+- 010의 데모 유형은 생성 후 고정된다. 시뮬레이션은 별도 이벤트 테이블에 저장하고 실제 프로젝트의 도구 연결·수집·통계와 분리한다.
+- 011은 기존 개발 일지에 소유자만 조회하는 AI 초안을 저장한다. 제한된 함수로 검토 후 발행하고 비공개 테이블에 사용자별 하루 3회 요청 한도를 저장한다.
+- 012의 AI 도구 이벤트는 비공개 테이블에 저장한다. 서버가 연결 ID에서 도구를 정하고 연결·이벤트 UUID별로 중복을 방지한다. 공개 요약에 도구별 건수만 합치며 Unity 집계는 기존 범위를 유지한다.
+- 013의 탐색 함수는 공개 프로젝트만 조회한다. 도구 이름은 공개 동의가 유효할 때만 제공한다. 외부 링크의 HTTPS 제약과 프로젝트 소유자 쓰기 정책을 적용한다.
+- 014의 팔로우는 본인 여부만 직접 조회할 수 있다. 댓글과 피드백의 원본 테이블에는 브라우저 역할의 직접 권한이 없다. 공개 함수는 발행된 일지의 최신 댓글만 제공하고, 피드백은 프로젝트 소유자와 작성자에게만 제공한다. 작성자가 댓글을 수정할 수 있으며 작성자와 프로젝트 소유자가 댓글을 숨길 수 있다. 모든 변경은 사용자별 요청 제한을 적용한다.

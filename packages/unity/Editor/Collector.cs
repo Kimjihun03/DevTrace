@@ -15,11 +15,11 @@ namespace DevTrace.Editor
     [InitializeOnLoad]
     internal static class Collector
     {
-        [Serializable] internal class Entry
+        [Serializable] internal class EventFields
         {
             public string event_id, kind, occurred_at;
         }
-        [Serializable] private class Batch { public int schema_version = 1; public Entry[] events; }
+        [Serializable] internal class Entry : EventFields { public string asset_ref; }
         [Serializable] private class Ack { public string[] accepted, duplicates; }
         [Serializable] internal class State
         {
@@ -29,6 +29,26 @@ namespace DevTrace.Editor
             public long retryAfterUtc;
             public List<Entry> queue = new List<Entry>();
             public List<string> activity = new List<string>();
+            public List<ScriptObservation> scripts = new List<ScriptObservation>();
+
+            internal void RecordScript(int index, ScriptObservation observation, Entry[] events, Action save)
+            {
+                int count = queue.Count;
+                int previousLost = lost;
+                var previous = index < 0 ? null : scripts[index];
+                if (index < 0) scripts.Add(observation);
+                else scripts[index] = observation;
+                if (count + events.Length <= 1000) queue.AddRange(events);
+                else lost += events.Length;
+                try { save(); }
+                catch {
+                    if (index < 0) scripts.RemoveAt(scripts.Count - 1);
+                    else scripts[index] = previous;
+                    queue.RemoveRange(count, queue.Count - count);
+                    lost = previousLost;
+                    throw;
+                }
+            }
         }
 
         internal const string Folder = "Library/DevTrace";
@@ -52,6 +72,7 @@ namespace DevTrace.Editor
                 Data = new State();
                 Status = "Damaged settings isolated";
             }
+            Data.scripts ??= new List<ScriptObservation>();
             if (Data.binding.Length > 0 && Application.platform == RuntimePlatform.WindowsEditor)
                 token = Vault.Read(Target(Data.url, Data.binding));
             if (token == null) Data.enabled = false;
@@ -136,10 +157,15 @@ namespace DevTrace.Editor
         {
             if (!Data.enabled) return;
             if (Data.queue.Count >= 1000) Data.lost++;
-            else Data.queue.Add(new Entry { event_id = Guid.NewGuid().ToString(), kind = kind,
-                occurred_at = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture) });
+            else Data.queue.Add(EventBatch.NewEvent(kind, DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture)));
             Save();
         }
+
+        private static string WireBatch(Entry[] events) => "{\"schema_version\":1,\"events\":["
+            + string.Join(",", events.Select(entry => string.IsNullOrEmpty(entry.asset_ref)
+                ? JsonUtility.ToJson(new EventFields { event_id = entry.event_id, kind = entry.kind, occurred_at = entry.occurred_at })
+                : JsonUtility.ToJson(entry)))
+            + "]}";
 
         private static void Tick()
         {
@@ -153,8 +179,8 @@ namespace DevTrace.Editor
             int expired = Data.queue.RemoveAll(e => DateTime.Parse(e.occurred_at, null, DateTimeStyles.RoundtripKind) < DateTime.UtcNow.AddDays(-7));
             if (expired > 0) { Data.lost += expired; Save(); }
             if (Data.queue.Count == 0) return;
-            pending = Data.queue.Take(50).ToArray();
-            var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(new Batch { events = pending }));
+            pending = EventBatch.TakeBatch(Data.queue);
+            var bytes = Encoding.UTF8.GetBytes(WireBatch(pending));
             request = new UnityWebRequest(Data.url + "/api/v1/events/batch", "POST");
             request.uploadHandler = new UploadHandlerRaw(bytes);
             request.downloadHandler = new DownloadHandlerBuffer();
@@ -192,7 +218,7 @@ namespace DevTrace.Editor
                     Status = "Retry pending";
                     Data.retryAfterUtc = DateTime.UtcNow.AddSeconds(delay).Ticks;
                 } else {
-                    File.WriteAllText(Folder + "/" + Guid.NewGuid() + ".rejected", JsonUtility.ToJson(new Batch { events = pending }));
+                    File.WriteAllText(Folder + "/" + Guid.NewGuid() + ".rejected", WireBatch(pending));
                     Data.quarantined += pending.Length;
                     Data.queue.RemoveRange(0, pending.Length);
                     Status = "Rejected batch isolated";
@@ -203,5 +229,27 @@ namespace DevTrace.Editor
         }
 
         private static double Backoff() => Math.Min(60, Math.Pow(2, Math.Min(++failures, 6)) + UnityEngine.Random.value);
+    }
+
+    internal static class EventBatch
+    {
+        internal static Collector.Entry NewEvent(string kind, string timestamp, string asset = null) =>
+            new Collector.Entry { event_id = Guid.NewGuid().ToString(), kind = kind, occurred_at = timestamp, asset_ref = asset };
+
+        internal static Collector.Entry[] ScriptEvents(string asset, bool revisited, string timestamp)
+        {
+            var change = NewEvent("script.changed", timestamp, asset);
+            return revisited ? new[] { change, NewEvent("script.content_revisited", timestamp, asset) } : new[] { change };
+        }
+
+        internal static Collector.Entry[] TakeBatch(List<Collector.Entry> queue)
+        {
+            int count = Math.Min(queue.Count, 50);
+            if (queue.Count > count && queue[count].kind == "script.content_revisited"
+                && queue[count - 1].kind == "script.changed"
+                && queue[count].asset_ref == queue[count - 1].asset_ref
+                && queue[count].occurred_at == queue[count - 1].occurred_at) count--;
+            return queue.Take(count).ToArray();
+        }
     }
 }

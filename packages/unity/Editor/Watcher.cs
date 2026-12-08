@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using UnityEditor;
@@ -12,7 +14,6 @@ namespace DevTrace.Editor
         private const string Index = Collector.Folder + "/scripts";
         internal static void Baseline()
         {
-            Directory.CreateDirectory(Index);
             foreach (string guid in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets" }))
                 Inspect(AssetDatabase.GUIDToAssetPath(guid), false);
         }
@@ -21,14 +22,25 @@ namespace DevTrace.Editor
         {
             if (!path.StartsWith("Assets/", StringComparison.Ordinal) ||
                 !path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return;
-            string guid = AssetDatabase.AssetPathToGUID(path);
-            if (!Guid.TryParse(guid, out _)) return;
-            string index = Path.Combine(Index, guid);
+            if (!Guid.TryParse(AssetDatabase.AssetPathToGUID(path), out var asset)) return;
+            string guid = asset.ToString("N");
+            var scripts = Collector.Data.scripts;
+            int index = scripts.FindIndex(script => script?.guid == guid);
+            var saved = index < 0 ? null : scripts[index];
+            string legacyPath = Path.Combine(Index, guid);
+            string legacyDigest = notify && saved == null && File.Exists(legacyPath) ? File.ReadAllText(legacyPath) : null;
             string digest = FileDigest(path);
-            if (File.Exists(index) && File.ReadAllText(index) == digest) return;
-            if (notify) Collector.Add("script.changed");
-            Directory.CreateDirectory(Index);
-            File.WriteAllText(index, digest);
+            var observation = ScriptObservation.Observe(guid, digest, saved, legacyDigest, !notify, out bool changed, out bool revisited);
+            if (observation == saved) return;
+            if (!notify) {
+                if (index < 0) scripts.Add(observation);
+                else scripts[index] = observation;
+                return;
+            }
+            var events = changed
+                ? EventBatch.ScriptEvents(observation.assetRef, revisited, DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture))
+                : Array.Empty<Collector.Entry>();
+            Collector.Data.RecordScript(index, observation, events, Collector.Save);
         }
 
         internal static string FileDigest(string path)
@@ -42,11 +54,15 @@ namespace DevTrace.Editor
         {
             if (!Collector.Data.enabled) return;
             int count = 0;
+            var checkedScripts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string path in imported) {
                 if (!path.StartsWith("Assets/", StringComparison.Ordinal)) continue;
-                if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) Inspect(path, true);
+                if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) {
+                    if (checkedScripts.Add(path)) Inspect(path, true);
+                }
                 else count++;
             }
+            foreach (var path in moved) if (checkedScripts.Add(path)) Inspect(path, true);
             foreach (var paths in new[] { deleted, moved })
                 foreach (var path in paths) if (path.StartsWith("Assets/", StringComparison.Ordinal)) count++;
             if (count > 0) Local("asset activity " + count);

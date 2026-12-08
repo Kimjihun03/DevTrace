@@ -4,6 +4,15 @@ set local statement_timeout = '30s';
 
 insert into auth.users(id) values
   ('a6100000-0000-4000-8000-000000000001'), ('b6100000-0000-4000-8000-000000000001');
+-- Before 006, public projects did not require an overview consent row.
+do $fixture$
+begin
+  if to_regclass('private.development_overview_consents') is not null then
+    execute 'insert into private.development_overview_consents(project_id, version) values ($1, $2)'
+      using 'a6200000-0000-4000-8000-000000000001'::uuid, 'development-overview-v1';
+  end if;
+end $fixture$;
+
 insert into public.projects(id, owner_id, name, visibility) values
   ('a6200000-0000-4000-8000-000000000001', 'a6100000-0000-4000-8000-000000000001', 'Unity test', 'public');
 

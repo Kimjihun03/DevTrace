@@ -46,6 +46,15 @@ insert into auth.users(id) values
 insert into public.profiles(id,display_name) values
   ('a1000000-0000-4000-8000-000000000001','Test A'),
   ('b1000000-0000-4000-8000-000000000001','Test B');
+-- Before 006, public projects did not require an overview consent row.
+do $fixture$
+begin
+  if to_regclass('private.development_overview_consents') is not null then
+    execute 'insert into private.development_overview_consents(project_id, version) values ($1, $2)'
+      using 'a2000000-0000-4000-8000-000000000002'::uuid, 'development-overview-v1';
+  end if;
+end $fixture$;
+
 insert into public.projects(id,owner_id,name,visibility,created_at) values
   ('a2000000-0000-4000-8000-000000000001','a1000000-0000-4000-8000-000000000001','A private','private',now()-interval '1 day'),
   ('a2000000-0000-4000-8000-000000000002','a1000000-0000-4000-8000-000000000001','A public','public',now()-interval '1 day'),

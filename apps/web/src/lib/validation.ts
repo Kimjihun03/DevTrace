@@ -81,7 +81,10 @@ export function credentials(value: Record<string, unknown>, signup: boolean) {
 export const statuses = ['planning', 'developing', 'testing', 'released', 'paused'] as const;
 export const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export function projectInput(value: Record<string, unknown>) {
-  fields(value, ['request_id', 'name', 'description', 'genre', 'status', 'visibility']);
+  fields(value, ['request_id', 'name', 'description', 'genre', 'status', 'visibility', 'overview_consent_version']);
+  if (value.overview_consent_version !== undefined && typeof value.overview_consent_version !== 'string') {
+    throw new HttpError(400, 'CONSENT', '공개 동의 내용을 확인해 주세요.');
+  }
   const name = text(value.name, 100, 1).trim();
   const description = text(value.description, 5000);
   const genre = text(value.genre, 80);
@@ -90,5 +93,5 @@ export function projectInput(value: Record<string, unknown>) {
   if (!name || !uuid(value.request_id) || !statuses.some(item => item === status) || !['private', 'public'].includes(visibility)) {
     throw new HttpError(400, 'PROJECT', '프로젝트 입력값을 확인해 주세요.');
   }
-  return { request_id: value.request_id, name, description, genre, status, visibility };
+  return { request_id: value.request_id, name, description, genre, status, visibility, overviewConsentVersion: value.overview_consent_version };
 }

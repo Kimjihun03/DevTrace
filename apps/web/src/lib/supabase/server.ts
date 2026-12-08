@@ -28,6 +28,13 @@ export async function requireUser(client: Awaited<ReturnType<typeof createClient
   return data.user;
 }
 
+export async function getOptionalUser() {
+  if (!supabaseConfig()) return null;
+  const client = await createClient();
+  const { data, error } = await client.auth.getUser();
+  return error ? null : data.user;
+}
+
 export function createServiceClient() {
   const config = supabaseConfig();
   const key = process.env.SUPABASE_SECRET_KEY?.trim();

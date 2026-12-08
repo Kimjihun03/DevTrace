@@ -3,7 +3,7 @@ import { createClient } from './supabase/server';
 import { HttpError, uuid } from './validation';
 import { cookies } from 'next/headers';
 
-export const projectFields = 'id,owner_id,name,description,genre,status,visibility,created_at';
+export const projectFields = 'id,owner_id,name,description,genre,status,visibility,created_at,is_demo,game_url';
 export async function listProjects(scope: string | null, cursor: string | null) {
   if (scope && scope !== 'mine') throw new HttpError(400, 'SCOPE', '조회 범위를 확인해 주세요.');
   if (cursor && !uuid(cursor)) throw new HttpError(400, 'CURSOR', '조회 위치를 확인해 주세요.');

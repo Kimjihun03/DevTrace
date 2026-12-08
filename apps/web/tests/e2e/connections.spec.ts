@@ -8,7 +8,7 @@ test('only the owner manages Unity credentials and sees each issued token once',
   await request.post('http://127.0.0.1:54329/__test/reset');
   const login = (api: typeof request, account: string) => api.post('/api/auth/login', { headers, data: { email: `${account}@example.test`, password: 'simulation-password' } });
   expect((await login(context.request, 'a')).status()).toBe(200);
-  const project = await context.request.post('/api/v1/projects', { headers, data: { request_id: randomUUID(), name: '공개 테스트', description: '', genre: '', status: 'planning', visibility: 'public' } });
+  const project = await context.request.post('/api/v1/projects', { headers, data: { request_id: randomUUID(), name: '공개 테스트', description: '', genre: '', status: 'planning', visibility: 'public', overview_consent_version: 'development-overview-v1' } });
   expect(project.status()).toBe(201);
   const { id } = (await project.json()).project;
   const path = `/api/v1/projects/${id}/connections`;

@@ -37,6 +37,16 @@ test('Unity intake enforces scope and distinguishes retries from conflicts', asy
   expect(await first.json()).toEqual({ accepted: [event.event_id], duplicates: [] });
   expect(await (await post([event])).json()).toEqual({ accepted: [], duplicates: [event.event_id] });
 
+  const asset_ref = randomUUID();
+  const change = { ...event, event_id: randomUUID(), asset_ref };
+  const observation = { ...change, event_id: randomUUID(), kind: 'script.content_revisited' };
+  expect((await post([{ ...observation, asset_ref: undefined }])).status()).toBe(400);
+  expect((await post([{ ...observation, content_hash: 'local-only' }])).status()).toBe(400);
+  expect((await post([{ ...observation, asset_ref: 'not-a-uuid' }])).status()).toBe(400);
+  const pairIds = [change.event_id, observation.event_id];
+  expect(await (await post([change, observation])).json()).toEqual({ accepted: pairIds, duplicates: [] });
+  expect(await (await post([change, observation])).json()).toEqual({ accepted: [], duplicates: pairIds });
+
   const pending = { ...event, event_id: randomUUID() };
   const conflict = await post([pending, { ...event, kind: 'play.entered' }]);
   expect(conflict.status()).toBe(409);

@@ -22,7 +22,7 @@ npm.cmd run dev
 | 환경변수 | 설정 |
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 개발 DB의 Project URL 및 publishable key |
-| `SUPABASE_SECRET_KEY` | 서버 전용. 연동 토큰 관리, Unity/AI 도구 수집과 데모·AI 요청 제한에 사용 |
+| `SUPABASE_SECRET_KEY` | 서버 전용. 연동 토큰 관리, Unity/AI 도구 수집, 데모·AI 요청 제한과 대표 이미지 쓰기·정리에 사용 |
 | `APP_ORIGIN` | 서비스의 정확한 origin. 로컬에서는 생략 가능. 배포에서는 끝 슬래시 없는 HTTPS 주소 |
 | `DEVTRACE_DEMO_ENABLED` | Unity 없이 체험하려면 `true`. 프로젝트 생성과 시뮬레이션 서버 동작을 함께 활성화 |
 | `GEMINI_API_KEY`, `DEVTRACE_GEMINI_FREE_TIER` | 선택. 무료 등급 Gemini 프로젝트 키를 서버에 설정하고 `DEVTRACE_GEMINI_FREE_TIER=true` 지정 |

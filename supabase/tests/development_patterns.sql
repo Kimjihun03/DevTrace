@@ -51,7 +51,7 @@ begin
     or v->'identifiable_percent' is distinct from '50'::jsonb
     or v->'clock_excluded_events' is distinct from '2'::jsonb
     or v->'delayed_events' is distinct from '63'::jsonb
-    or (v->>'ends_at')::timestamptz - (v->>'starts_at')::timestamptz <> interval '24 hours'
+    or (v->>'ends_at')::timestamptz - (v->>'starts_at')::timestamptz is distinct from interval '24 hours'
     or v::text ~ 'a7800000-|asset_ref|connection_id|event_id'
   then raise exception 'FAIL: threshold, sample, time or public output'; end if;
 end $$;

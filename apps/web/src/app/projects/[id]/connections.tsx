@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import styles from './owner-dashboard.module.css';
 
 type Connection = {
   id: string;
@@ -9,7 +11,8 @@ type Connection = {
   revoked_at: string | null;
 };
 
-export function Connections({ projectId }: { projectId: string }) {
+export function Connections({ projectId, status }: { projectId: string; status: string }) {
+  const router = useRouter();
   const path = `/api/v1/projects/${projectId}/connections`;
   const [connections, setConnections] = useState<(Connection & { status: string })[] | null>(null);
   const [token, setToken] = useState('');
@@ -53,6 +56,7 @@ export function Connections({ projectId }: { projectId: string }) {
         else setError(body.error?.message ?? '연결을 변경하지 못했습니다.');
       }
       await load();
+      if (response.ok) router.refresh();
     } catch {
       setError('응답을 받지 못했습니다. 목록을 확인하거나 같은 작업을 다시 시도해 주세요.');
     } finally {
@@ -61,9 +65,9 @@ export function Connections({ projectId }: { projectId: string }) {
   }
 
   return <section aria-labelledby="unity-connections">
-    <h2 id="unity-connections">Unity 연동 토큰</h2>
+    <div className={styles.sectionhead}><h2 id="unity-connections">Unity Editor</h2><small>{status}</small></div>
     <p>개발 이벤트 수집 전용입니다.</p>
-    <button disabled={busy || !connections} onClick={() => void change('POST', path)}>Unity 토큰 발급</button>{' '}
+    <button className={styles.primary} disabled={busy || !connections} onClick={() => void change('POST', path)}>Unity 토큰 발급</button>{' '}
     <button disabled={busy} onClick={() => { setError(''); void load(); }}>목록 새로고침</button>
     {error && <p role="alert">{error}</p>}
     {token && <div className="form-stack">
@@ -78,7 +82,7 @@ export function Connections({ projectId }: { projectId: string }) {
         <small>만료 {new Date(connection.expires_at).toLocaleString('ko-KR')}</small></div>
       {!connection.revoked_at && <div>
         <button disabled={busy} onClick={() => { if (window.confirm('기존 토큰을 폐기하고 새 토큰을 발급할까요?')) void change('POST', `${path}/${connection.id}/rotate`); }}>재발급</button>{' '}
-        <button disabled={busy} onClick={() => { if (window.confirm('이 토큰을 폐기할까요?')) void change('DELETE', `${path}/${connection.id}`); }}>폐기</button>
+        <button className={styles.danger} disabled={busy} onClick={() => { if (window.confirm('이 토큰을 폐기할까요?')) void change('DELETE', `${path}/${connection.id}`); }}>폐기</button>
       </div>}
     </li>)}</ul>}
   </section>;

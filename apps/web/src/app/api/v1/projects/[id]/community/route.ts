@@ -1,8 +1,28 @@
-import { createClient, requireUser } from '@/lib/supabase/server';
+import { createClient, requireUser, verifiedUser } from '@/lib/supabase/server';
 import { failure, json } from '@/lib/http';
 import { HttpError, readJson, uuid } from '@/lib/validation';
+import { readCommunity } from '@/app/projects/[id]/community';
+import { publicPreviewClient } from '@/app/projects/[id]/public-preview-client';
 
 const actions = ['follow', 'unfollow', 'comment', 'edit', 'remove', 'feedback'];
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await params;
+    const search = new URL(request.url).searchParams;
+    const devlog = search.get('devlog');
+    const notFound = () => new HttpError(404, 'NOT_FOUND', '공개된 일지 댓글을 찾을 수 없습니다.');
+    if (!uuid(id) || !uuid(devlog)) throw notFound();
+    let client = publicPreviewClient();
+    if (search.get('view') !== 'public') {
+      const sessionClient = await createClient();
+      if (await verifiedUser(sessionClient)) client = sessionClient;
+    }
+    const state = await readCommunity(id, devlog, client);
+    if (!state) throw notFound();
+    return json(state);
+  } catch (error) { return failure(error); }
+}
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

@@ -60,7 +60,7 @@ begin
 
   perform public.manage_unity_connections(owner_id, project_id, 'rotate', first_id, new_id, repeat('b',64));
   listed := public.manage_unity_connections(owner_id, project_id, 'list', null, null, null);
-  if jsonb_array_length(listed) <> 2 or listed::text like '%token_hash%' or listed::text like '%"token"%'
+  if jsonb_array_length(listed) is distinct from 2 or listed::text like '%token_hash%' or listed::text like '%"token"%'
     or listed->0->>'id' is distinct from new_id::text
     or listed->1->>'revoked_at' is null then raise exception 'FAIL: list or rotation metadata'; end if;
   perform public.manage_unity_connections(owner_id, project_id, 'revoke', new_id, null, null);

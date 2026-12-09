@@ -72,15 +72,39 @@ GET /api/v1/projects/:id/development-overview의 patterns에는 version, starts_
 
 ## 009 선택 기록 공개
 
-GET /api/v1/projects/:id/devlogs는 기존 RLS를 적용한 최근 50개 일지를 반환한다. POST는 request_id, title, body, event_ids를 받아 비공개 수동 초안을 만든다. 선택할 수 있는 대상은 해당 프로젝트의 실제 자동 수집 이벤트 최대 50건이다. 서버는 종류별 건수만 일지 텍스트에 추가한다.
+GET /api/v1/projects/:id/devlogs는 기본적으로 발행된 일지를 최대 50개 반환한다. 소유자는 `state=draft` 또는 `state=scheduled`로 초안과 예약 일지를 조회할 수 있다. 응답의 `next_cursor` 값을 같은 상태의 후속 요청에 `cursor`로 전달한다. 공개·예약은 발행 시각, 초안은 생성 시각을 사용하며 같은 시각의 행은 ID로 정렬한다. POST는 request_id, title, body, event_ids를 받아 비공개 수동 초안을 만든다. 선택할 수 있는 대상은 해당 프로젝트의 실제 자동 수집 이벤트 최대 50건이다. 서버는 종류별 건수만 일지 텍스트에 추가한다.
 
-POST /api/v1/devlogs/:id/publish는 소유자가 검토한 수동 초안을 발행한다. DELETE는 같은 일지를 비공개로 전환하며 행은 보존한다. 발행에는 공개 프로젝트와 유효한 공개 동의가 필요하다.
+POST /api/v1/devlogs/:id/publish는 소유자가 검토한 수동 초안을 발행한다. DELETE는 소유자의 일지를 작성 유형에 관계없이 비공개로 전환하며 행은 보존한다. 발행에는 공개 프로젝트와 유효한 공개 동의가 필요하다.
 
 ## 데모, AI 및 커뮤니티 확장
 
 - `POST /api/v1/demo`는 로그인과 서버 데모 플래그를 요구한다. 서버가 시뮬레이션 출처와 허용 시나리오를 결정한다.
+- 데모 화면은 `demo_activity_calendar(p_project_id)`로 한국 시간 오늘을 포함한 30일의 날짜와 관측 여부를 읽는다. 소유자 및 공개 동의가 유효한 데모의 방문자에게만 반환한다. 기존 `GET /api/v1/projects/:id/development-overview`의 실제 활동 집계와 원본 이벤트 권한은 유지한다.
 - `POST /api/v1/projects/{id}/devlogs/ai`는 소유자의 선택 기록과 명시적 동의를 검증하고, 선택한 종류별 건수만 AI 제공자에게 보낸다. 새 일지는 비공개다. `/api/v1/devlogs/{id}/review`에서 수정·검토 후 공개를 요청할 수 있다.
 - AI 초안은 사용자별 하루 3회까지 시도할 수 있다. 입력·소유권 검증이 끝난 뒤 Gemini에 요청하기 직전에 예약하므로 제공자 오류나 시간 초과도 포함된다. DevTrace의 `429 RATE_LIMIT`은 다음 00:00 UTC까지의 초를 `Retry-After`로 반환한다. Gemini의 `429 PROVIDER_RATE_LIMIT`은 제공자가 준 재시도 시간이 있을 때만 이 헤더를 반환한다. 제공자 일시 장애는 `503 PROVIDER_UNAVAILABLE`, 시간 초과는 `504 PROVIDER_TIMEOUT`, 응답 형식 문제는 `502 PROVIDER_RESPONSE`로 구분한다.
 - `POST /api/v1/ai-events`는 AI 도구 전용 Bearer 토큰과 `event_id` 하나를 받는다. 토큰에 연결된 프로젝트·도구를 서버가 결정한다. Unity 토큰, 임의 출처 및 추가 필드가 거절된다.
-- 공개 탐색은 `/explore`에서 제목·설명 검색과 장르·연동 도구·데모 필터를 제공한다. 외부 게임 링크는 소유자가 `PATCH /api/v1/projects/{id}/play-link`로 설정한다.
+- 공개 탐색은 `/explore`에서 프로젝트명·공개 개발자명·설명 검색과 장르·연동 도구·데모 필터를 제공한다. 최근 활동순이 기본이며 등록순과 프로젝트명순도 제공한다. 화면은 서버의 전체 결과 수와 정렬에 맞는 커서를 사용하고 한 페이지에 최대 24개를 표시한다. `mode=demo`로 데모 전용 목록에 접근할 수 있다. 외부 게임 링크는 소유자가 `PATCH /api/v1/projects/{id}/play-link`로 설정한다.
 - `POST /api/v1/projects/{id}/community`는 로그인 세션과 같은 사이트 Origin을 요구한다. `action`은 `follow`, `unfollow`, `comment`, `edit`, `remove`, `feedback` 중 하나다. 댓글 작업에는 `devlog`, 수정·삭제에는 `message`, 메시지 작성·수정에는 최대 1000자의 `body`가 필요하다. 사용자별로 분당 10건을 제한한다.
+- `GET /api/v1/projects/{id}/community?devlog={id}`는 발행된 일지의 댓글만 반환한다. 공개 미리보기는 `view=public`으로 익명 권한을 적용한다. 예약·철회 일지 또는 비공개 프로젝트는 404다.
+
+## 017 프로젝트 게시판
+
+- `GET /api/v1/projects/{id}/board`는 최신순으로 10개씩 반환한다. 목록은 선택적으로 `type`에 `technical`, `ideas`, `feedback`, `announcement`를 받는다. `post`에 게시글 UUID를 보내면 상세와 댓글 목록을 반환한다. 다음 페이지는 응답의 `next`에 담긴 `created_at,id`를 쉼표로 이어 `before`에 전달한다. 프로젝트 소유자와 공개 동의가 유효한 공개 프로젝트의 방문자가 조회할 수 있다. 응답에는 사용자 식별자 대신 수정·삭제 가능 여부가 포함된다.
+- 같은 경로의 `POST`는 세션과 같은 사이트 Origin을 요구한다. 성공 시 `{ id }`를 반환한다. 생성은 201, 그 밖의 변경은 200이다. 지원하지 않는 필드와 공백뿐인 본문은 400, 조회·변경 권한이 없는 대상은 404다. 팔로우·일지 댓글·비공개 피드백과 사용자별 분당 10건을 공유한다.
+
+| `action` | 필수 필드 |
+| --- | --- |
+| `create_post` | `kind`, `title`(120자), `body`(5000자) |
+| `edit_post` | 위 필드와 `post` |
+| `remove_post`, `close_post`, `open_post` | `post` |
+| `create_comment` | `post`, `body`(1000자) |
+| `edit_comment` | `post`, `comment`, `body`(1000자) |
+| `remove_comment` | `post`, `comment` |
+
+## 018 프로젝트 대표 이미지
+
+- `GET /api/v1/projects/{id}/cover`는 현재 이미지를 WebP로 반환한다. 선택적 `v`는 현재 객체 파일명과 일치해야 한다. 이미지 미등록, 구 버전 또는 접근할 수 없는 프로젝트에는 404를 반환한다. 응답은 쿠키별로 구분하며 캐시하지 않는다.
+- `PUT /api/v1/projects/{id}/cover`는 소유자 세션과 같은 사이트 Origin을 요구한다. 파일 바이트를 본문에 보내고 `X-Image-Extension`에 `jpg`, `jpeg`, `png`, `webp` 중 파일 확장자를 지정한다. 원본은 최대 4 MiB(4,194,304바이트)다. 크기 초과는 413, 형식 위조·디코딩 오류는 415, 동시 교체 충돌은 409, 요청 한도 초과는 429다. 성공하면 `{ cover_path }`를 반환한다. [Vercel Functions 요청 본문 한도](https://vercel.com/docs/functions/limitations#request-body-size)
+- 업로드는 사용자별 10분에 최대 10회, 동시에 최대 2건을 예약할 수 있다. 예약은 이미지 디코딩 전에 처리한다. 실패 시 재시도할 수 있으며 기존 이미지 경로는 새 이미지 연결에 성공한 뒤 교체한다.
+- 디코딩은 최대 1,600만 픽셀로 제한한다. 서버는 회전 정보를 적용하고 가로·세로 중 긴 변이 2560px를 넘으면 축소한 뒤, 첫 프레임을 메타데이터 없이 WebP로 저장한다.
+- `DELETE /api/v1/projects/{id}/cover`는 같은 소유권 검사 뒤 경로를 제거하고 `{ cover_path: null }`을 반환한다. 프로젝트 등록 폼은 기존 프로젝트 생성 API를 사용하고 선택한 이미지는 생성된 프로젝트에 별도 요청으로 저장한다. 이미지 저장에 실패해도 프로젝트를 다시 만들 필요 없이 같은 프로젝트에 재시도할 수 있다.

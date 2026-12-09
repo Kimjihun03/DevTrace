@@ -6,10 +6,16 @@ import { HttpError, readJson, uuid } from '@/lib/validation';
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function GET(_request: Request, { params }: Context) {
+export async function GET(request: Request, { params }: Context) {
   try {
-    const { project } = await getProject((await params).id);
-    return json({ devlogs: await listDevlogs(project.id) });
+    const { project, isOwner } = await getProject((await params).id);
+    const search = new URL(request.url).searchParams;
+    const state = search.get('state') ?? 'published';
+    if (state !== 'published' && state !== 'draft' && state !== 'scheduled') {
+      throw new HttpError(400, 'INPUT', '일지 상태를 확인해 주세요.');
+    }
+    if (state !== 'published' && !isOwner) throw new HttpError(404, 'NOT_FOUND', '개발 일지를 찾을 수 없습니다.');
+    return json(await listDevlogs(project.id, state, search.get('cursor')));
   } catch (error) { return failure(error); }
 }
 

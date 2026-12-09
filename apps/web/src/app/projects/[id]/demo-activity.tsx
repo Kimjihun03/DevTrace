@@ -2,8 +2,9 @@ import { listSelectableEvents } from '@/lib/devlogs';
 import { eventLabels } from '@/lib/events/timeline';
 import { DemoControls } from '../demo-controls';
 
-export async function DemoActivity({ projectId }: { projectId: string }) {
-  const events = await listSelectableEvents(projectId, true).catch(() => null);
+export function DemoActivity({ projectId, events }: {
+  projectId: string; events: Awaited<ReturnType<typeof listSelectableEvents>> | null;
+}) {
   return <section aria-label="시뮬레이션 활동">
     <h2>시뮬레이션 활동</h2>
     {process.env.DEVTRACE_DEMO_ENABLED === 'true' && <DemoControls projectId={projectId} />}

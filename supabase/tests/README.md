@@ -77,3 +77,31 @@ SQL은 임시 계정 두 개와 공개 테스트 프로젝트를 트랜잭션 �
 ## 009 검증
 
 009 이후 selected_devlogs.sql을 실행하면 PASS: selected draft, owner approval and withdrawal; fixtures rolled back 결과를 반환한다.
+
+## 017 프로젝트 게시판 검증
+
+017 적용 뒤 승인된 테스트 DB에서 `project_board.sql`을 전체 실행한다. 이 스크립트는 소유자·댓글 작성자·일반 사용자·비로그인 방문자, 페이지 경계, 종료 후 댓글, 프로젝트의 공개 철회와 기존 커뮤니티와 공유하는 쓰기 한도를 확인한 뒤 롤백한다. `community.sql`과 `selected_devlogs.sql`로 기존 기능도 확인한다.
+
+## 018 대표 이미지 검증
+
+018 적용 뒤 승인된 테스트 DB에서 `project_covers.sql`을 전체 실행한다. 비공개 버킷 설정, 직접 쓰기 차단, 소유권·이전 버전 검증, 실패한 연결의 기존 경로 및 프로젝트 삭제의 정리 대기열을 확인한다. SQL 테스트는 실제 Storage 객체를 쓰지 않으며 마지막에 롤백한다. 실제 다운로드·서명 URL·파일 삭제는 Storage API에서 별도로 확인한다.
+## 019 공개 프로젝트 갤러리 검증
+
+019 적용 후 승인된 테스트 DB에서 `public_project_explore.sql`을 실행한다. 익명과 소유자 역할의 공개 범위, 기존 공개 프로젝트의 활동 동의, 이름·장르·도구·데모 필터, 세 가지 정렬, 전체 건수, 다음 페이지, 커버 경로와 팔로워 집계를 확인한다. 테스트 데이터는 롤백한다.
+## 020 내 프로젝트 요약 검증
+
+020 적용 후 승인된 테스트 DB에서 `my_project_summaries.sql`을 실행한다. 소유자와 타인 응답, 역할별 실행 권한, 요청 크기 제한, 일지·팔로워 수, 실제·시뮬레이션 활동, 토큰 상태와 최근 수신의 독립성을 확인하고 롤백한다.
+## 021 홈 공개 게시글 검증
+
+021 적용 뒤 승인된 테스트 DB에서 `home_board_posts.sql`을 실행한다. 익명·소유자 역할에서 비공개 및 동의 철회 프로젝트, 공지 제외, 최신 3개 정렬, DEMO와 전체 댓글 수를 확인하고 롤백한다.
+
+## 출시 전 안정화 SQL 검증
+
+022–025를 적용한 격리 DB에서 `devlog_pagination.sql`, `project_covers.sql`, `public_project_explore.sql`, `home_board_posts.sql`을 포함한 모든 SQL 픽스처를 실행한다. 일지 상태별 페이지네이션, 철회 후 댓글 접근, 이미지 예약 및 정리 임대, 탐색 커서 소실, 홈 피드 단언의 실패 대조군을 확인한다.
+
+로컬에 압축 해제한 PGlite 0.6.1이 있으면 저장소 루트에서 실행할 수 있다. 이 실행은 인메모리 PostgreSQL 엔진과 최소 Auth·Storage 스키마를 사용한다.
+
+```powershell
+$env:DEVTRACE_PGLITE_ENTRY = 'C:/path/to/pglite/package/dist/index.js'
+node scripts/test-isolated-sql.mjs
+```

@@ -14,11 +14,12 @@ test('public overview requires consent and disappears when unpublished', async (
 
   await page.goto('/projects/new');
   await page.getByLabel('프로젝트 이름').fill('Consent project');
-  await page.getByLabel('공개 범위').selectOption('public');
+  await page.getByRole('radio', { name: /^공개 프로젝트/ }).check();
   const consent = page.getByRole('checkbox', { name: '기본 개발 현황 자동 공개에 동의합니다.' });
   await expect(consent).toBeVisible();
   await consent.check();
-  await page.getByRole('button', { name: '등록', exact: true }).click();
+  await page.getByRole('button', { name: '프로젝트 등록', exact: true }).click();
+  await page.getByText('자동 공개 개발 현황 자세히 보기', { exact: true }).click();
   await expect(page.getByRole('heading', { name: '자동 공개 개발 현황' })).toBeVisible();
   await expect(page.getByText('AI 활용 관측 데이터가 없습니다.', { exact: false })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: '동일 스크립트 단시간 반복 수정 관측됨' })).toBeVisible();
@@ -34,7 +35,10 @@ test('public overview requires consent and disappears when unpublished', async (
     'identifiable_percent', 'rules', 'starts_at', 'total_changes', 'version',
   ]);
 
+  await page.getByRole('tab', { name: '프로젝트 설정' }).click();
   await page.getByRole('button', { name: '프로젝트 비공개로 전환' }).click();
-  await expect(page.getByRole('heading', { name: '자동 공개 개발 현황' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '프로젝트 공개', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: '개요' }).click();
+  await expect(page.getByText('자동 공개 개발 현황 자세히 보기', { exact: true })).toHaveCount(0);
   expect((await request.get(overview)).status()).toBe(404);
 });

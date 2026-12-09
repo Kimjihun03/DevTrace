@@ -20,6 +20,7 @@ test('only the owner manages Unity credentials and sees each issued token once',
   expect((await context.request.post(path, { headers, data: { request_id: randomUUID(), tool: 'demo' } })).status()).toBe(400);
 
   await page.goto(`/projects/${id}`);
+  await page.getByRole('tab', { name: '도구 연동' }).click();
   const issueResponse = page.waitForResponse(r => r.url().endsWith(path) && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Unity 토큰 발급' }).click();
   const issued = await issueResponse;
@@ -27,6 +28,9 @@ test('only the owner manages Unity credentials and sees each issued token once',
   expect(issued.headers()['cache-control']).toContain('no-store');
   const issue = await issued.json();
   expect(/^dt_unity_[A-Za-z0-9_-]{43}$/.test(issue.token)).toBe(true);
+  await expect(page.getByLabel('새 Unity 연동 토큰')).toBeVisible();
+  await page.getByRole('tab', { name: '개요' }).click();
+  await page.getByRole('tab', { name: '도구 연동' }).click();
   await expect(page.getByLabel('새 Unity 연동 토큰')).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('새 Unity 연동 토큰')).toHaveCount(0);

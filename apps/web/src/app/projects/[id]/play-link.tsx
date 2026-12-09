@@ -1,6 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import styles from './owner-dashboard.module.css';
 
 export function PlayLink({ id, value }: { id: string; value: string | null }) {
   const router = useRouter();
@@ -22,7 +23,7 @@ export function PlayLink({ id, value }: { id: string; value: string | null }) {
   }
   return <form onSubmit={save} className="form-stack">
     <label>외부 게임 플레이 링크<input name="url" type="url" placeholder="https://" defaultValue={value ?? ''} maxLength={2000} /></label>
-    <button type="submit" disabled={busy}>게임 링크 저장</button>
+    <button className={styles.primary} type="submit" disabled={busy}>게임 링크 저장</button>
     {message && <p role="status">{message}</p>}
   </form>;
 }

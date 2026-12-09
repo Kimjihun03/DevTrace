@@ -35,6 +35,18 @@ export async function readJsonBody(request: Request, maxBytes: number): Promise<
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json' || request.headers.has('content-encoding')) {
     throw new HttpError(415, 'CONTENT_TYPE', 'JSON 요청만 지원합니다.');
   }
+  try {
+    const bytes = await readBodyBytes(request, maxBytes);
+    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
+    return value as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(400, 'BODY', '입력값을 확인해 주세요.');
+  }
+}
+
+export async function readBodyBytes(request: Request, maxBytes: number) {
   const reader = request.body?.getReader();
   if (!reader) throw new HttpError(400, 'BODY', '입력값을 확인해 주세요.');
   const chunks: Uint8Array[] = [];
@@ -53,9 +65,7 @@ export async function readJsonBody(request: Request, maxBytes: number): Promise<
     const bytes = new Uint8Array(size);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
-    return value as Record<string, unknown>;
+    return bytes;
   } catch (error) {
     if (error instanceof HttpError) throw error;
     throw new HttpError(400, 'BODY', '입력값을 확인해 주세요.');

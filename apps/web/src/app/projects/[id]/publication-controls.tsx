@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { overviewConsentVersion, overviewDisclosure } from '@/lib/publication';
+import styles from './owner-dashboard.module.css';
 
 export function PublicationControls({ id, isPublic, needsConsent }: { id: string; isPublic: boolean; needsConsent: boolean }) {
   const router = useRouter();
@@ -32,9 +33,9 @@ export function PublicationControls({ id, isPublic, needsConsent }: { id: string
     {needsConsent && <>
       <p>{overviewDisclosure}</p>
       <label><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /> 기본 개발 현황 자동 공개에 동의합니다.</label>
-      <button type="button" disabled={busy || !consent} onClick={() => void change('public')}>{isPublic ? '기본 개발 현황 공개' : '프로젝트 공개'}</button>
+      <button className={styles.primary} type="button" disabled={busy || !consent} onClick={() => void change('public')}>{isPublic ? '기본 개발 현황 공개' : '프로젝트 공개'}</button>
     </>}
-    {isPublic && <button type="button" disabled={busy} onClick={() => void change('private')}>프로젝트 비공개로 전환</button>}
+    {isPublic && <button className={styles.danger} type="button" disabled={busy} onClick={() => void change('private')}>프로젝트 비공개로 전환</button>}
     {message && <p role="alert">{message}</p>}
   </section>;
 }

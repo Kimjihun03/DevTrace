@@ -33,10 +33,10 @@ declare
   p constant uuid := 'a7600000-0000-4000-8000-000000000003';
   overview jsonb := public.public_development_overview(p);
 begin
-  if overview is null or (overview->>'activity_days')::int <> 1
-    or jsonb_array_length(overview->'calendar') <> 30
+  if overview is null or (overview->>'activity_days')::int is distinct from 1
+    or jsonb_array_length(overview->'calendar') is distinct from 30
     or overview->>'last_activity_date' is distinct from ((now() at time zone 'Asia/Seoul')::date - 2)::text
-    or overview->>'ai_activity' <> 'not_observed'
+    or overview->>'ai_activity' is distinct from 'not_observed'
     or overview->'tools' is distinct from '[{"tool":"unity","status":"unknown"}]'::jsonb
     or has_table_privilege('anon','public.development_events','SELECT')
     or has_table_privilege('anon',(select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace

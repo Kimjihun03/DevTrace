@@ -34,6 +34,7 @@ export default defineConfig({
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_simulation",
         APP_ORIGIN: "http://127.0.0.1:3100",
         SUPABASE_SECRET_KEY: "sb_secret_" + "simulation",
+        DEVTRACE_DEMO_ENABLED: "true",
       },
     },
   ],

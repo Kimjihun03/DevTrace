@@ -48,7 +48,7 @@ test("simulated login, project registration, list, detail and logout", async ({ 
   await page.getByLabel("프로젝트 이름", { exact: true }).fill("나의 테스트 게임");
   await page.getByLabel("소개", { exact: true }).fill("시뮬레이션 기반 웹 기능 검증");
   await page.getByLabel("장르", { exact: true }).fill("퍼즐");
-  await page.getByRole("button", { name: "등록", exact: true }).click();
+  await page.getByRole("button", { name: "프로젝트 등록", exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "나의 테스트 게임", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -68,16 +68,16 @@ test("authentication errors are visible and failed project creation preserves in
   await page.getByLabel("이메일", { exact: true }).fill("a@example.test");
   await page.getByLabel("비밀번호", { exact: true }).fill("incorrect-password");
   await page.getByRole("button", { name: "로그인", exact: true }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("이메일·비밀번호");
   await expect(page.getByLabel("이메일", { exact: true })).toHaveValue("a@example.test");
   await login(page);
   await page.goto("/projects/new");
   await page.getByLabel("프로젝트 이름", { exact: true }).fill("재시도할 게임");
   await request.post(`${backend}/__test/fail-next`);
-  await page.getByRole("button", { name: "등록", exact: true }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByRole("button", { name: "프로젝트 등록", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("등록하지 못했습니다.");
   await expect(page.getByLabel("프로젝트 이름", { exact: true })).toHaveValue("재시도할 게임");
-  await page.getByRole("button", { name: "등록", exact: true }).click();
+  await page.getByRole("button", { name: "프로젝트 등록", exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
 });
 
@@ -85,6 +85,7 @@ test("signup confirmation and invalid confirmation link do not authenticate", as
   await page.goto("/auth/signup");
   await page.getByLabel("이메일", { exact: true }).fill("new@example.test");
   await page.getByLabel("비밀번호", { exact: true }).fill("simulation-password");
+  await page.getByLabel("비밀번호 확인", { exact: true }).fill("simulation-password");
   await page.getByRole("button", { name: "회원가입", exact: true }).click();
   await expect(page.getByRole("status")).toBeVisible();
   await page.goto("/projects");
@@ -114,6 +115,7 @@ test("PKCE signup confirmation exchanges the code using the signup browser cooki
   await page.goto("/auth/signup");
   await page.getByLabel("이메일", { exact: true }).fill("a@example.test");
   await page.getByLabel("비밀번호", { exact: true }).fill("simulation-password");
+  await page.getByLabel("비밀번호 확인", { exact: true }).fill("simulation-password");
   await page.getByRole("button", { name: "회원가입", exact: true }).click();
   await expect(page.getByRole("status")).toBeVisible();
 
@@ -155,6 +157,9 @@ test("Auth-rejected session cannot read private data through still-valid simulat
   const list = await request.get("/api/v1/projects");
   expect(list.status()).toBe(401);
   expect(list.headers()["cache-control"]).toContain("no-store");
+  const board = await request.get(`/api/v1/projects/${id}/board`);
+  expect(board.status()).toBe(401);
+  expect(board.headers()["cache-control"]).toContain("no-store");
 });
 
 test("API rejects CSRF, unsupported media, oversized bodies and anonymous creation", async ({ request }) => {

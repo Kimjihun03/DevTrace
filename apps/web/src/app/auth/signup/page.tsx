@@ -1,9 +1,6 @@
-import Link from 'next/link';
 import { AuthForm } from '../auth-form';
+import { AuthShell } from '../auth-shell';
 import { supabaseConfig } from '@/lib/supabase/config';
 export default function Signup() {
-  return <main className="content auth-content"><h1>회원가입</h1>
-    <AuthForm signup configured={!!supabaseConfig()} />
-    <p>이미 계정이 있으신가요? <Link href="/auth/login">로그인</Link></p>
-  </main>;
+  return <AuthShell signup><AuthForm signup configured={!!supabaseConfig()} /></AuthShell>;
 }

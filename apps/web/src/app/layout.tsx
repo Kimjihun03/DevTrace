@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,5 +19,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     </header>
     <div id="main-content" tabIndex={-1}>{children}</div>
     <footer className="site-footer"><span>DevTrace</span><Link href="/explore">공개 프로젝트 탐색</Link></footer>
+    <Analytics />
   </body></html>;
 }
